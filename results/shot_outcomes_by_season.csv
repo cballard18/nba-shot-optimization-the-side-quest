@@ -1,0 +1,326 @@
+season,season_type,shot,outcome,n
+2016,2,2PT,And-1,4884
+2016,2,2PT,Fouled (missed),17057
+2016,2,2PT,Made,64953
+2016,2,2PT,Missed: defensive rebound,51557
+2016,2,2PT,Missed: offensive rebound,21577
+2016,2,2PT,Missed: other,2182
+2016,2,3PT,And-1,164
+2016,2,3PT,Fouled (missed),656
+2016,2,3PT,Made,20752
+2016,2,3PT,Missed: defensive rebound,28331
+2016,2,3PT,Missed: offensive rebound,9507
+2016,2,3PT,Missed: other,325
+2016,3,2PT,And-1,304
+2016,3,2PT,Fouled (missed),1119
+2016,3,2PT,Made,4399
+2016,3,2PT,Missed: defensive rebound,3496
+2016,3,2PT,Missed: offensive rebound,1484
+2016,3,2PT,Missed: other,199
+2016,3,3PT,And-1,10
+2016,3,3PT,Fouled (missed),66
+2016,3,3PT,Made,1561
+2016,3,3PT,Missed: defensive rebound,2041
+2016,3,3PT,Missed: offensive rebound,767
+2016,3,3PT,Missed: other,33
+2017,2,2PT,And-1,5324
+2017,2,2PT,Fouled (missed),16741
+2017,2,2PT,Made,67083
+2017,2,2PT,Missed: defensive rebound,48769
+2017,2,2PT,Missed: offensive rebound,19856
+2017,2,2PT,Missed: other,3033
+2017,2,3PT,And-1,183
+2017,2,3PT,Fouled (missed),975
+2017,2,3PT,Made,23608
+2017,2,3PT,Missed: defensive rebound,31865
+2017,2,3PT,Missed: offensive rebound,10130
+2017,2,3PT,Missed: other,499
+2017,3,2PT,And-1,350
+2017,3,2PT,Fouled (missed),1041
+2017,3,2PT,Made,4074
+2017,3,2PT,Missed: defensive rebound,2863
+2017,3,2PT,Missed: offensive rebound,1180
+2017,3,2PT,Missed: other,175
+2017,3,3PT,And-1,20
+2017,3,3PT,Fouled (missed),89
+2017,3,3PT,Made,1640
+2017,3,3PT,Missed: defensive rebound,2156
+2017,3,3PT,Missed: offensive rebound,722
+2017,3,3PT,Missed: other,36
+2018,2,2PT,And-1,5244
+2018,2,2PT,Fouled (missed),15715
+2018,2,2PT,Made,66129
+2018,2,2PT,Missed: defensive rebound,48037
+2018,2,2PT,Missed: offensive rebound,20536
+2018,2,2PT,Missed: other,190
+2018,2,3PT,And-1,257
+2018,2,3PT,Fouled (missed),895
+2018,2,3PT,Made,25451
+2018,2,3PT,Missed: defensive rebound,34386
+2018,2,3PT,Missed: offensive rebound,10655
+2018,2,3PT,Missed: other,42
+2018,3,2PT,And-1,311
+2018,3,2PT,Fouled (missed),1043
+2018,3,2PT,Made,4260
+2018,3,2PT,Missed: defensive rebound,3052
+2018,3,2PT,Missed: offensive rebound,1307
+2018,3,2PT,Missed: other,5
+2018,3,3PT,And-1,24
+2018,3,3PT,Fouled (missed),77
+2018,3,3PT,Made,1699
+2018,3,3PT,Missed: defensive rebound,2436
+2018,3,3PT,Missed: offensive rebound,723
+2018,3,3PT,Missed: other,1
+2019,2,2PT,And-1,5519
+2019,2,2PT,Fouled (missed),17043
+2019,2,2PT,Made,67587
+2019,2,2PT,Missed: defensive rebound,46649
+2019,2,2PT,Missed: offensive rebound,21410
+2019,2,2PT,Missed: other,89
+2019,2,3PT,And-1,311
+2019,2,3PT,Fouled (missed),924
+2019,2,3PT,Made,27644
+2019,2,3PT,Missed: defensive rebound,38572
+2019,2,3PT,Missed: offensive rebound,11673
+2019,2,3PT,Missed: other,8
+2019,3,2PT,And-1,319
+2019,3,2PT,Fouled (missed),1181
+2019,3,2PT,Made,4131
+2019,3,2PT,Missed: defensive rebound,3052
+2019,3,2PT,Missed: offensive rebound,1432
+2019,3,2PT,Missed: other,6
+2019,3,3PT,And-1,25
+2019,3,3PT,Fouled (missed),88
+2019,3,3PT,Made,1837
+2019,3,3PT,Missed: defensive rebound,2643
+2019,3,3PT,Missed: offensive rebound,812
+2019,3,3PT,Missed: other,1
+2020,2,2PT,And-1,4711
+2020,2,2PT,Fouled (missed),14574
+2020,2,2PT,Made,55622
+2020,2,2PT,Missed: defensive rebound,38095
+2020,2,2PT,Missed: offensive rebound,17431
+2020,2,2PT,Missed: other,50
+2020,2,3PT,And-1,310
+2020,2,3PT,Fouled (missed),926
+2020,2,3PT,Made,25418
+2020,2,3PT,Missed: defensive rebound,35046
+2020,2,3PT,Missed: offensive rebound,10407
+2020,2,3PT,Missed: other,6
+2020,3,2PT,And-1,359
+2020,3,2PT,Fouled (missed),1186
+2020,3,2PT,Made,3918
+2020,3,2PT,Missed: defensive rebound,2728
+2020,3,2PT,Missed: offensive rebound,1160
+2020,3,2PT,Missed: other,1
+2020,3,3PT,And-1,29
+2020,3,3PT,Fouled (missed),83
+2020,3,3PT,Made,2141
+2020,3,3PT,Missed: defensive rebound,2958
+2020,3,3PT,Missed: offensive rebound,816
+2020,5,2PT,And-1,3
+2020,5,2PT,Fouled (missed),18
+2020,5,2PT,Made,51
+2020,5,2PT,Missed: defensive rebound,35
+2020,5,2PT,Missed: offensive rebound,22
+2020,5,3PT,Fouled (missed),1
+2020,5,3PT,Made,29
+2020,5,3PT,Missed: defensive rebound,29
+2020,5,3PT,Missed: offensive rebound,7
+2021,2,2PT,And-1,4694
+2021,2,2PT,Fouled (missed),14864
+2021,2,2PT,Made,56899
+2021,2,2PT,Missed: defensive rebound,37992
+2021,2,2PT,Missed: offensive rebound,17238
+2021,2,2PT,Missed: other,55
+2021,2,3PT,And-1,235
+2021,2,3PT,Fouled (missed),838
+2021,2,3PT,Made,27192
+2021,2,3PT,Missed: defensive rebound,36194
+2021,2,3PT,Missed: offensive rebound,10465
+2021,2,3PT,Missed: other,4
+2021,3,2PT,And-1,315
+2021,3,2PT,Fouled (missed),1073
+2021,3,2PT,Made,4392
+2021,3,2PT,Missed: defensive rebound,3006
+2021,3,2PT,Missed: offensive rebound,1328
+2021,3,2PT,Missed: other,7
+2021,3,3PT,And-1,20
+2021,3,3PT,Fouled (missed),80
+2021,3,3PT,Made,2102
+2021,3,3PT,Missed: defensive rebound,2715
+2021,3,3PT,Missed: offensive rebound,886
+2021,5,2PT,And-1,29
+2021,5,2PT,Fouled (missed),94
+2021,5,2PT,Made,333
+2021,5,2PT,Missed: defensive rebound,268
+2021,5,2PT,Missed: offensive rebound,123
+2021,5,3PT,And-1,1
+2021,5,3PT,Fouled (missed),4
+2021,5,3PT,Made,141
+2021,5,3PT,Missed: defensive rebound,173
+2021,5,3PT,Missed: offensive rebound,65
+2022,2,2PT,And-1,5450
+2022,2,2PT,Fouled (missed),16721
+2022,2,2PT,Made,63885
+2022,2,2PT,Missed: defensive rebound,41976
+2022,2,2PT,Missed: offensive rebound,19834
+2022,2,2PT,Missed: other,56
+2022,2,3PT,And-1,248
+2022,2,3PT,Fouled (missed),699
+2022,2,3PT,Made,30350
+2022,2,3PT,Missed: defensive rebound,41729
+2022,2,3PT,Missed: offensive rebound,13184
+2022,2,3PT,Missed: other,3
+2022,3,2PT,And-1,374
+2022,3,2PT,Fouled (missed),1154
+2022,3,2PT,Made,4130
+2022,3,2PT,Missed: defensive rebound,2844
+2022,3,2PT,Missed: offensive rebound,1297
+2022,3,2PT,Missed: other,3
+2022,3,3PT,And-1,25
+2022,3,3PT,Fouled (missed),51
+2022,3,3PT,Made,2110
+2022,3,3PT,Missed: defensive rebound,2870
+2022,3,3PT,Missed: offensive rebound,917
+2022,3,3PT,Missed: other,2
+2022,5,2PT,And-1,25
+2022,5,2PT,Fouled (missed),90
+2022,5,2PT,Made,314
+2022,5,2PT,Missed: defensive rebound,214
+2022,5,2PT,Missed: offensive rebound,104
+2022,5,3PT,Fouled (missed),2
+2022,5,3PT,Made,135
+2022,5,3PT,Missed: defensive rebound,176
+2022,5,3PT,Missed: offensive rebound,59
+2023,2,2PT,And-1,6307
+2023,2,2PT,Fouled (missed),18603
+2023,2,2PT,Made,66576
+2023,2,2PT,Missed: defensive rebound,41576
+2023,2,2PT,Missed: offensive rebound,19931
+2023,2,2PT,Missed: other,43
+2023,2,3PT,And-1,237
+2023,2,3PT,Fouled (missed),716
+2023,2,3PT,Made,30118
+2023,2,3PT,Missed: defensive rebound,39314
+2023,2,3PT,Missed: offensive rebound,13054
+2023,2,3PT,Missed: other,5
+2023,3,2PT,And-1,328
+2023,3,2PT,Fouled (missed),1157
+2023,3,2PT,Made,4399
+2023,3,2PT,Missed: defensive rebound,2939
+2023,3,2PT,Missed: offensive rebound,1354
+2023,3,2PT,Missed: other,5
+2023,3,3PT,And-1,17
+2023,3,3PT,Fouled (missed),41
+2023,3,3PT,Made,2006
+2023,3,3PT,Missed: defensive rebound,2642
+2023,3,3PT,Missed: offensive rebound,961
+2023,5,2PT,And-1,33
+2023,5,2PT,Fouled (missed),94
+2023,5,2PT,Made,303
+2023,5,2PT,Missed: defensive rebound,214
+2023,5,2PT,Missed: offensive rebound,110
+2023,5,3PT,Fouled (missed),4
+2023,5,3PT,Made,129
+2023,5,3PT,Missed: defensive rebound,186
+2023,5,3PT,Missed: offensive rebound,71
+2024,2,2PT,And-1,5759
+2024,2,2PT,Fouled (missed),17466
+2024,2,2PT,Made,66565
+2024,2,2PT,Missed: defensive rebound,41709
+2024,2,2PT,Missed: offensive rebound,19965
+2024,2,2PT,Missed: other,66
+2024,2,3PT,And-1,211
+2024,2,3PT,Fouled (missed),630
+2024,2,3PT,Made,31447
+2024,2,3PT,Missed: defensive rebound,39818
+2024,2,3PT,Missed: offensive rebound,13611
+2024,2,3PT,Missed: other,8
+2024,3,2PT,And-1,328
+2024,3,2PT,Fouled (missed),1044
+2024,3,2PT,Made,4149
+2024,3,2PT,Missed: defensive rebound,2747
+2024,3,2PT,Missed: offensive rebound,1233
+2024,3,2PT,Missed: other,1
+2024,3,3PT,And-1,14
+2024,3,3PT,Fouled (missed),49
+2024,3,3PT,Made,1908
+2024,3,3PT,Missed: defensive rebound,2527
+2024,3,3PT,Missed: offensive rebound,933
+2024,5,2PT,And-1,15
+2024,5,2PT,Fouled (missed),88
+2024,5,2PT,Made,317
+2024,5,2PT,Missed: defensive rebound,214
+2024,5,2PT,Missed: offensive rebound,120
+2024,5,3PT,And-1,1
+2024,5,3PT,Fouled (missed),4
+2024,5,3PT,Made,143
+2024,5,3PT,Missed: defensive rebound,194
+2024,5,3PT,Missed: offensive rebound,60
+2025,2,2PT,And-1,5335
+2025,2,2PT,Fouled (missed),17630
+2025,2,2PT,Made,63970
+2025,2,2PT,Missed: defensive rebound,39928
+2025,2,2PT,Missed: offensive rebound,19640
+2025,2,2PT,Missed: other,67
+2025,2,3PT,And-1,230
+2025,2,3PT,Fouled (missed),809
+2025,2,3PT,Made,33096
+2025,2,3PT,Missed: defensive rebound,41844
+2025,2,3PT,Missed: offensive rebound,15583
+2025,2,3PT,Missed: other,2
+2025,3,2PT,And-1,325
+2025,3,2PT,Fouled (missed),1275
+2025,3,2PT,Made,4128
+2025,3,2PT,Missed: defensive rebound,2737
+2025,3,2PT,Missed: offensive rebound,1371
+2025,3,2PT,Missed: other,7
+2025,3,3PT,And-1,8
+2025,3,3PT,Fouled (missed),44
+2025,3,3PT,Made,2082
+2025,3,3PT,Missed: defensive rebound,2619
+2025,3,3PT,Missed: offensive rebound,1100
+2025,5,2PT,And-1,25
+2025,5,2PT,Fouled (missed),81
+2025,5,2PT,Made,319
+2025,5,2PT,Missed: defensive rebound,202
+2025,5,2PT,Missed: offensive rebound,109
+2025,5,3PT,And-1,2
+2025,5,3PT,Fouled (missed),4
+2025,5,3PT,Made,147
+2025,5,3PT,Missed: defensive rebound,197
+2025,5,3PT,Missed: offensive rebound,68
+2026,2,2PT,And-1,5575
+2026,2,2PT,Fouled (missed),18738
+2026,2,2PT,Made,64938
+2026,2,2PT,Missed: defensive rebound,39350
+2026,2,2PT,Missed: offensive rebound,20961
+2026,2,2PT,Missed: other,69
+2026,2,3PT,And-1,289
+2026,2,3PT,Fouled (missed),931
+2026,2,3PT,Made,32421
+2026,2,3PT,Missed: defensive rebound,40905
+2026,2,3PT,Missed: offensive rebound,15775
+2026,2,3PT,Missed: other,8
+2026,3,2PT,And-1,339
+2026,3,2PT,Fouled (missed),1282
+2026,3,2PT,Made,4168
+2026,3,2PT,Missed: defensive rebound,2750
+2026,3,2PT,Missed: offensive rebound,1513
+2026,3,2PT,Missed: other,3
+2026,3,3PT,And-1,26
+2026,3,3PT,Fouled (missed),56
+2026,3,3PT,Made,2005
+2026,3,3PT,Missed: defensive rebound,2653
+2026,3,3PT,Missed: offensive rebound,1067
+2026,5,2PT,And-1,34
+2026,5,2PT,Fouled (missed),64
+2026,5,2PT,Made,288
+2026,5,2PT,Missed: defensive rebound,170
+2026,5,2PT,Missed: offensive rebound,106
+2026,5,3PT,And-1,2
+2026,5,3PT,Fouled (missed),3
+2026,5,3PT,Made,159
+2026,5,3PT,Missed: defensive rebound,213
+2026,5,3PT,Missed: offensive rebound,76
