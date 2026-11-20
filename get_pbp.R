@@ -48,18 +48,40 @@ clean_df <- df |>
         coalesce(shot_ft %in% 22:24 & (corner3 | shot_dist >= 24), FALSE)
     )), 0L),
 
-    #possession: the team credited with the action, flipped on fouls
-    foul = str_detect(type_text, regex("Foul", ignore_case = TRUE)) &
-      !str_detect(type_text, regex("Technical Foul|No Foul", ignore_case = TRUE)),
-    pos_team = case_when(
-      foul & team_id == home_team_id ~ away_team_id,
-      foul & team_id != home_team_id ~ home_team_id,
-      TRUE ~ team_id
-    ),
-    home_team_pos = as.integer(pos_team == home_team_id),
     .by = game_id
   ) |>
-  select(-shot_ft, -shot_ax, -shot_dist, -corner3, -foul, -pos_team)
+  #possession: the team with the ball AFTER the row, to match the score and clock on the row.
+  #turnovers go to the other team, fouls to the fouled team, rebounds to the rebounder. any
+  #other row (shots, free throws, timeouts, subs, violations) goes to the team of the next
+  #shot, free throw or turnover in the period (for a miss, that is the rebounding team). rows
+  #with nothing after them in the period keep the acting team (fouled team on fouls)
+  group_by(game_id, period_number) |>
+  mutate(
+    other_team = if_else(team_id == home_team_id, away_team_id, home_team_id),
+    foul = str_detect(type_text, regex("Foul", ignore_case = TRUE)) &
+      !str_detect(type_text, regex("Technical Foul|No Foul|Double", ignore_case = TRUE)),
+    tov = str_detect(paste(type_text, text), regex("turnover", ignore_case = TRUE)) &
+      type_text != "No Turnover",
+    reb = str_detect(type_text, "Rebound"),
+    #rows whose team_id has the ball when they happen: field goal tries, free throws (not
+    #technicals), turnovers
+    anchor = coalesce(shooting_play & (fta == 0L | !str_detect(type_text, "Technical")), FALSE) | tov,
+    next_anchor = lead(if_else(anchor, team_id, NA_integer_))
+  ) |>
+  fill(next_anchor, .direction = "up") |>
+  ungroup() |>
+  mutate(
+    pos_team = case_when(
+      tov ~ other_team,
+      foul ~ other_team,
+      reb ~ team_id,
+      !is.na(next_anchor) ~ next_anchor,
+      TRUE ~ team_id
+    ),
+    home_team_pos = as.integer(pos_team == home_team_id)
+  ) |>
+  select(-shot_ft, -shot_ax, -shot_dist, -corner3, -other_team, -foul, -tov, -reb, -anchor,
+    -next_anchor, -pos_team)
 
 rm(df)
 gc()

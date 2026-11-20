@@ -28,12 +28,13 @@ outcome_wp <- function(ens, grid, rates) {
     now = t0,
     reb = pmax(0L, t0 - DT_REB)
   )
-  #every state a shot leads to, home up j more. home_team_pos follows the pbp:
-  #1 after a make (credited to the shooter) or an offensive rebound, 0 after a
-  #defensive rebound. free throws happen with the clock stopped
+  #every state a shot leads to, home up j more. home_team_pos is the team with the
+  #ball after the play (get_pbp.R): 0 after a make or a made last free throw (the
+  #other team inbounds) and after a defensive rebound, 1 after an offensive rebound.
+  #free throws happen with the clock stopped
   states <- bind_rows(
-    tibble(state = "made_fg", j = 2:3, pos = 1L, time = "make"),
-    tibble(state = "made_ft", j = 1:4, pos = 1L, time = "now"),
+    tibble(state = "made_fg", j = 2:3, pos = 0L, time = "make"),
+    tibble(state = "made_ft", j = 1:4, pos = 0L, time = "now"),
     tibble(state = "dreb", j = 0:3, pos = 0L, time = "reb"),
     tibble(state = "oreb", j = 0:3, pos = 1L, time = "reb")
   )
