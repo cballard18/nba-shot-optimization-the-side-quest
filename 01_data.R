@@ -4,8 +4,8 @@ library(arrow)
 
 #raw pbp was pulled once from hoopR and saved
 #df <- hoopR::load_nba_pbp(seasons = 2016:2026)
-#write_parquet(df, "datasets/raw_pbp.parquet")
-df <- read_parquet("datasets/raw_pbp.parquet")
+#write_parquet(df, "data/raw_pbp.parquet")
+df <- read_parquet("data/raw_pbp.parquet")
 
 #fix one cell for a matt bonner foul in 2016
 df$team_id[90503] <- 24
@@ -86,4 +86,4 @@ clean_df <- df |>
 rm(df)
 gc()
 
-write_parquet(clean_df, "datasets/clean_pbp.parquet")
+write_parquet(clean_df, "data/clean_pbp.parquet")

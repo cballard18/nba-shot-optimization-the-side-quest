@@ -1,32 +1,18 @@
 library(tidyverse)
 library(arrow)
-source("model_code/ensemble_utils.R")
-source("model_code/ewp_utils.R")
+source("functions.R")
 
-#recommend a shot when its edge is > 1% and at least 90% of the models agree
-EWP_THRESHOLD <- 0.01
-AGREE_SHARE <- 0.90
+set.seed(2026)
 
-ens <- load_wp_ensemble()
-rates <- load_shot_rates()
+#shooting team has the ball, last 3 minutes, margin within 10, no home court (spread 0)
+grid <- expand_grid(home_margin = -10:10, end_game_seconds_remaining = 180:0)
+sims <- simulate_shots(grid)
 
-#home team shooting, last 6 minutes, spread of 0
-grid <- expand_grid(home_margin = -16:16, end_game_seconds_remaining = 360:0)
-owp <- outcome_wp(ens, grid, rates)
-edge <- ewp(owp, rates, "3PT") - ewp(owp, rates, "2PT")
+#cells x 20: one edge per WP net, all scored on the same simulated possessions
+edge <- ewp(sims, "3PT") - ewp(sims, "2PT")
 
-grid_results <- grid |>
-  mutate(
-    ewp3_net = rowMeans(edge),
-    ewp3_lo = apply(edge, 1, quantile, probs = 0.05),
-    ewp3_hi = apply(edge, 1, quantile, probs = 0.95),
-    share_models_3 = rowMeans(edge > 0),
-    rec = case_when(
-      ewp3_net > EWP_THRESHOLD & share_models_3 >= AGREE_SHARE ~ "3",
-      ewp3_net < -EWP_THRESHOLD & share_models_3 <= 1 - AGREE_SHARE ~ "2",
-      TRUE ~ "neutral"
-    )
-  )
+#recommend a shot when its edge is > 1% and at least 90% of the models agree (classify_edge)
+grid_results <- bind_cols(grid, classify_edge(edge))
 print(count(grid_results, rec))
 
-write_parquet(grid_results, "datasets/eWP3_results.parquet")
+write_parquet(grid_results, "data/eWP3_results.parquet")

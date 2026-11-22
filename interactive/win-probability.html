@@ -1,0 +1,333 @@
+<!doctype html>
+<!--
+  Win probability calculator: the article's model (wp_model.json, from interactive_sims.R), run in the browser.
+
+  Host it in the same folder as the game (this page + wp_model.json), e.g. https://YOURSITE/make-the-call/win-probability.html.
+  It must be served over http(s); opening the file directly won't load the model.
+
+  Embed on your site (the iframe resizes itself to fit):
+
+    <iframe id="wp-calculator" src="https://YOURSITE/make-the-call/win-probability.html" title="Win probability calculator"
+      style="width:100%;max-width:720px;height:560px;border:0;display:block;margin:0 auto" loading="lazy"></iframe>
+    <script>
+      addEventListener('message', e => {
+        if (e.data && e.data.type === 'wp-calculator:height')
+          document.getElementById('wp-calculator').style.height = e.data.height + 'px';
+      });
+    </script>
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Win Probability Calculator</title>
+<meta name="description" content="Set the clock, the score, the spread and who has the ball, and see each team's chance of winning.">
+<style>
+  :root {
+    --surface: #ffffff;
+    --panel: #f6f6f4;
+    --ink: #1f1f1f;
+    --ink-2: #4a4a4a;
+    --muted: #6e6e6e;
+    --hair: #e4e4e0;
+    --track: #d9d9d4;
+    --away: #b9b9b3;
+    --loss: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  ::selection { background: rgba(31, 31, 31, .12); }
+  html, body { margin: 0; background: var(--surface); color: var(--ink);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .calc { max-width: 720px; margin: 0 auto; padding: 18px 16px 22px; }
+  h1 { font-size: 20px; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 14px; }
+
+  /* readout: the answer is always on screen */
+  .readout { background: var(--panel); border-radius: 10px; padding: 16px 18px 14px; }
+  .sides { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+  .side { display: flex; flex-direction: column; min-width: 0; }
+  .side.away { align-items: flex-end; text-align: right; }
+  .side .name { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .side .pct { font-size: 52px; font-weight: 750; line-height: 1; letter-spacing: -0.02em; margin-top: 4px;
+    font-variant-numeric: tabular-nums; }
+  .ball { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); margin: 0 6px;
+    vertical-align: 1px; visibility: hidden; }
+  .side.has-ball .ball { visibility: visible; }
+  .side.away .pct { color: var(--ink-2); }
+  .meter { display: flex; gap: 2px; height: 10px; margin: 14px 0 10px; }
+  .meter span { display: block; height: 100%; transition: flex-grow .35s cubic-bezier(.16, 1, .3, 1); min-width: 2px; }
+  .meter .h { background: var(--ink); border-radius: 5px 0 0 5px; }
+  .meter .a { background: var(--away); border-radius: 0 5px 5px 0; }
+  /* no result yet (loading or failed): a neutral track, not a 50/50 reading */
+  .readout.pending .meter span { background: var(--track); }
+  .summary { margin: 0; font-size: 14px; color: var(--ink-2); text-align: center; }
+  .summary b { color: var(--ink); font-weight: 650; }
+
+  /* controls */
+  .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; margin-top: 20px; }
+  .control { min-width: 0; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+  .row label, .row .lab { font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  .row .val { font: inherit; font-size: 15px; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums;
+    text-align: right; width: 12.5ch; min-width: 5ch; max-width: 70%; padding: 2px 0 2px 6px; margin: -2px 0; background: transparent;
+    border: 0; border-bottom: 1px solid transparent; border-radius: 4px 4px 0 0; cursor: text; transition: background .15s, border-color .15s; }
+  .row .val:hover { border-bottom-color: var(--track); }
+  /* editing: a filled field with a solid 2px underline (one clear focus signal, inside the column) */
+  .row .val:focus { outline: none; padding-right: 6px; background: var(--panel); border-bottom-color: var(--ink); box-shadow: inset 0 -1px 0 var(--ink); }
+  .hint { font-size: 12.5px; color: var(--muted); margin: 14px 0 0; }
+  .ends { position: relative; height: 16px; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .ends span { position: absolute; top: 0; white-space: nowrap; left: calc(10px + (100% - 20px) * var(--at));
+    transform: translateX(-50%); }
+  .ends span:first-child { left: 0; transform: none; }
+  .ends span:last-child { left: auto; right: 0; transform: none; }
+  /* 3: zero mark on the centered tracks, under the thumb */
+  .centered { position: relative; }
+  /* zero mark: a ruler tick just under the track, so it reads as a scale mark, never a text caret */
+  .centered::before { content: ""; position: absolute; left: 50%; top: calc(50% + 4px); width: 1px; height: 5px; background: var(--muted);
+    transform: translateX(-50%); pointer-events: none; }
+  .centered input { position: relative; }
+
+  input[type=range] { display: block; -webkit-appearance: none; appearance: none; width: 100%; height: 28px; margin: 0; background: transparent; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--fill, var(--track)); }
+  input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--fill, var(--track)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%;
+    background: var(--ink); border: 3px solid var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+  input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--ink);
+    border: 3px solid var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+  input[type=range]:focus-visible { outline: none; }
+  input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+  input[type=range]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 2px; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label { display: block; text-align: center; font-weight: 650; font-size: 14.5px; padding: 9px 8px; border-radius: 10px;
+    border: 1px solid var(--hair); background: var(--surface); cursor: pointer; transition: background .15s, color .15s; }
+  .seg label:hover { background: var(--panel); }
+  .seg input:checked + label { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .seg input:focus-visible + label { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  .foot { color: var(--muted); font-size: 12px; margin: 18px 0 0; }
+  .foot b { color: var(--ink-2); font-weight: 600; }
+  .err { color: var(--loss); font-size: 14px; text-align: center; margin: 0; }
+  .retry { font: inherit; font-weight: 600; color: var(--ink); background: none; border: 0; padding: 0 2px;
+    text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .retry:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @media (max-width: 520px) {
+    .controls { grid-template-columns: 1fr; gap: 16px; }
+    .side .pct { font-size: clamp(32px, 11vw, 52px); }
+    .row .val { font-size: 16px; }   /* iOS Safari zooms into any text field under 16px */
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main class="calc" id="calc">
+  <h1>Win Probability Calculator</h1>
+  <p class="sub">Set the clock, the score, the spread and who has the ball. The odds update as you drag.</p>
+
+  <section class="readout pending" id="readout" aria-labelledby="readout-label">
+    <h2 class="sr-only" id="readout-label">Win probability</h2>
+    <div class="sides">
+      <div class="side home has-ball" id="side-home"><span class="name">Home<span class="ball" aria-hidden="true"></span></span><span class="pct" id="home-pct">–</span></div>
+      <div class="side away" id="side-away"><span class="name"><span class="ball" aria-hidden="true"></span>Away</span><span class="pct" id="away-pct">–</span></div>
+    </div>
+    <div class="meter" aria-hidden="true"><span class="h" id="m-home" style="flex-grow:1"></span><span class="a" id="m-away" style="flex-grow:1"></span></div>
+    <p class="summary" id="summary">Loading the model…</p>
+    <p class="sr-only" aria-live="polite" id="announce"></p>
+  </section>
+
+  <div class="controls">
+    <div class="control">
+      <div class="row"><label for="clock">Game clock</label><input class="val" id="clock-out" type="text" autocomplete="off" spellcheck="false" aria-label="Game clock, type a time" aria-describedby="hint-clock"></div>
+      <input type="range" id="clock" min="0" max="2880" step="1" value="2775">
+      <div class="ends" aria-hidden="true"><span>Tip-off</span><span style="--at:.25">Q2</span><span style="--at:.5">Q3</span><span style="--at:.75">Q4</span><span>Final</span></div>
+      <span class="sr-only" id="hint-clock">Type a time like 1:45, or a quarter and time like Q3 7:30, then press Enter.</span>
+    </div>
+    <div class="control">
+      <div class="row"><label for="margin">Score</label><input class="val" id="margin-out" type="text" autocomplete="off" spellcheck="false" aria-label="Score, type the home margin" aria-describedby="hint-margin"></div>
+      <div class="centered"><input type="range" id="margin" min="-30" max="30" step="1" value="-2"></div>
+      <div class="ends" aria-hidden="true"><span>Home down 30</span><span style="--at:.5">Tied</span><span>Home up 30</span></div>
+      <span class="sr-only" id="hint-margin">Type the home margin, like −3 for down 3 or 3 for up 3, then press Enter.</span>
+    </div>
+    <div class="control">
+      <div class="row"><label for="spread">Pregame spread</label><input class="val" id="spread-out" type="text" autocomplete="off" spellcheck="false" aria-label="Pregame spread, type a number" aria-describedby="hint-spread"></div>
+      <div class="centered"><input type="range" id="spread" min="-15" max="15" step="0.5" value="0"></div>
+      <div class="ends" aria-hidden="true"><span>Away by 15</span><span style="--at:.5">Pick’em</span><span>Home by 15</span></div>
+      <span class="sr-only" id="hint-spread">Type 4.5 if home is favored by 4.5, or −4.5 if away is, then press Enter.</span>
+    </div>
+    <div class="control" role="radiogroup" aria-labelledby="pos-label">
+      <div class="row"><span class="lab" id="pos-label">Who has the ball</span></div>
+      <div class="seg">
+        <input type="radio" name="pos" id="pos-home" value="1" checked><label for="pos-home">Home</label>
+        <input type="radio" name="pos" id="pos-away" value="0"><label for="pos-away">Away</label>
+      </div>
+    </div>
+  </div>
+
+  <p class="hint">Tap or click any value to type it.</p>
+
+  <p class="foot"><b>How it works.</b> This is the article’s model: 20 neural networks trained on 2016–2026 NBA play-by-play, using only the score, the time left, who has the ball and the pregame spread.</p>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const inputs = { clock: $('clock'), margin: $('margin'), spread: $('spread') };
+  let model = null, announceTimer = null;
+
+  // tell a parent page (iframe embed) how tall we are
+  const postHeight = () => parent !== window &&
+    parent.postMessage({ type: 'wp-calculator:height', height: Math.ceil(document.body.getBoundingClientRect().height) }, '*');
+  new ResizeObserver(postHeight).observe(document.body);
+
+  // ---- the model: 20 small nets (dense relu, relu, sigmoid), inputs scaled to 0-1 and clipped, averaged
+  function winProb(margin, spread, secs, homeBall) {
+    const x = [margin, spread, secs, homeBall].map((v, i) =>
+      Math.min(1, Math.max(0, (v - model.min[i]) / (model.max[i] - model.min[i]))));
+    let sum = 0;
+    for (const net of model.nets) {
+      let h = x;
+      net.forEach((L, k) => {
+        const out = L.b.slice();
+        for (let i = 0; i < h.length; i++) for (let j = 0; j < out.length; j++) out[j] += h[i] * L.W[i][j];
+        h = k < net.length - 1 ? out.map(v => Math.max(0, v)) : out.map(v => 1 / (1 + Math.exp(-v)));
+      });
+      sum += h[0];
+    }
+    return sum / model.nets.length;
+  }
+
+  // ---- words for each input
+  const secsLeft = () => 2880 - Number(inputs.clock.value);
+  const clockText = left => {
+    if (left === 0) return 'Final buzzer';
+    const q = Math.min(4, 4 - Math.floor((left - 1) / 720)), inQ = left - (4 - q) * 720;
+    return `Q${q} · ${Math.floor(inQ / 60)}:${String(inQ % 60).padStart(2, '0')}`;
+  };
+  const marginText = m => m === 0 ? 'Tied' : m > 0 ? `Home up ${m}` : `Home down ${-m}`;
+  const spreadText = s => s === 0 ? 'Pick’em' : s > 0 ? `Home favored by ${s}` : `Away favored by ${-s}`;
+  // the field beside the slider uses the slider's own short form; the summary line keeps the full wording
+  const spreadShort = s => s === 0 ? 'Pick’em' : s > 0 ? `Home by ${s}` : `Away by ${-s}`;
+  const pct = p => p >= 0.9995 ? '>99.9%' : p <= 0.0005 ? '<0.1%' : `${(100 * p).toFixed(1)}%`;
+
+  // slider fill: from the left for the clock, from the center for score and spread
+  function paintTrack(el, centered) {
+    const lo = Number(el.min), hi = Number(el.max), v = Number(el.value), at = 100 * (v - lo) / (hi - lo);
+    let a = centered ? Math.min(50, at) : 0, b = centered ? Math.max(50, at) : at;
+    // while the 20px thumb still covers zero, a fill would only peek out as a sliver: show none
+    if (centered && Math.abs(at - 50) / 100 * el.getBoundingClientRect().width < 12) a = b = 50;
+    el.style.setProperty('--fill',
+      `linear-gradient(90deg, var(--track) ${a}%, var(--ink) ${a}%, var(--ink) ${b}%, var(--track) ${b}%)`);
+  }
+
+  // value fields grow with their text ("Home favored by 14.5" is 20 characters), capped by the CSS max-width
+  const fit = el => { el.style.width = `calc(${Math.max(4, [...el.value].length) + 1}ch + 12px)`; };
+
+  function update() {
+    const left = secsLeft(), margin = Number(inputs.margin.value), spread = Number(inputs.spread.value);
+    const homeBall = $('pos-home').checked ? 1 : 0;
+    const show = (id, text) => { if (document.activeElement !== $(id)) { $(id).value = text; fit($(id)); } };
+    show('clock-out', clockText(left)); show('margin-out', marginText(margin)); show('spread-out', spreadShort(spread));
+    inputs.clock.setAttribute('aria-valuetext', clockText(left));
+    inputs.margin.setAttribute('aria-valuetext', marginText(margin));
+    inputs.spread.setAttribute('aria-valuetext', spreadText(spread));
+    paintTrack(inputs.clock, false); paintTrack(inputs.margin, true); paintTrack(inputs.spread, true);
+    $('side-home').classList.toggle('has-ball', left > 0 && homeBall === 1);
+    $('side-away').classList.toggle('has-ball', left > 0 && homeBall === 0);
+    if (!model) return;
+
+    // at the final buzzer a lead is a win. a tie goes to overtime, which the regulation model doesn't cover:
+    // estimate it as five tied minutes with the same spread, averaged over who wins the tip
+    const over = left === 0 && margin !== 0, ot = left === 0 && margin === 0;
+    const p = over ? (margin > 0 ? 1 : 0)
+      : ot ? (winProb(0, spread, 300, 1) + winProb(0, spread, 300, 0)) / 2
+      : winProb(margin, spread, left, homeBall);
+    $('home-pct').textContent = over ? (p ? '100%' : '0%') : pct(p);
+    $('away-pct').textContent = over ? (p ? '0%' : '100%') : pct(1 - p);
+    $('m-home').style.flexGrow = p; $('m-away').style.flexGrow = 1 - p;
+    $('readout').classList.remove('pending');
+
+    const ball = homeBall ? 'home ball' : 'away ball';
+    $('summary').innerHTML = over ? `<b>Final.</b> ${margin > 0 ? 'Home' : 'Away'} wins by ${Math.abs(margin)}.`
+      : ot ? `<b>Tied at the buzzer.</b> Overtime, estimated as five tied minutes. ${spreadText(spread)}.`
+      : `<b>${marginText(margin)}</b>, ${clockText(left).replace(' · ', ' ')} left, ${ball}. ${spreadText(spread)}.`;
+
+    // screen readers hear the result once the reader pauses, not on every pixel of a drag
+    clearTimeout(announceTimer);
+    announceTimer = setTimeout(() => { $('announce').textContent =
+      `Home ${$('home-pct').textContent} to win, away ${$('away-pct').textContent}.`; }, 450);
+  }
+
+  async function load() {
+    $('summary').textContent = 'Loading the model…';
+    try {
+      const r = await fetch('wp_model.json');
+      if (!r.ok) throw new Error(r.status);
+      model = await r.json();
+      update();
+    } catch (e) {
+      $('summary').outerHTML = '<p class="err" id="summary">Couldn’t load the model. Check your connection, then <button class="retry" id="retry">try again</button></p>';
+      $('retry').onclick = () => { $('summary').outerHTML = '<p class="summary" id="summary"></p>'; load(); };
+    }
+  }
+
+  // ---- typed values. click a value, type, press Enter (or click away). Escape cancels; anything unreadable reverts
+  const clamp = (v, el) => Math.min(Number(el.max), Math.max(Number(el.min), v));
+  const quarterOf = left => left === 0 ? 4 : Math.min(4, 4 - Math.floor((left - 1) / 720));
+  const editors = {
+    clock: {
+      // editable form, then the parser: "1:45" keeps the quarter, "q3 7:30" or "3 7:30" sets it
+      edit: () => { const left = secsLeft(), q = quarterOf(left), inQ = left - (4 - q) * 720;
+        return `Q${q} ${Math.floor(inQ / 60)}:${String(inQ % 60).padStart(2, '0')}`; },
+      parse: t => {
+        const m = t.trim().toLowerCase().match(/^(?:q?\s*([1-4])\s+)?(\d{1,2})(?::(\d{1,2}))?$/);
+        if (!m) return null;
+        const q = m[1] ? Number(m[1]) : quarterOf(secsLeft());
+        const inQ = Math.min(720, Number(m[2]) * 60 + Number(m[3] ?? 0));
+        return 2880 - ((4 - q) * 720 + inQ);   // the slider's value is time elapsed
+      }
+    },
+    margin: {
+      edit: () => String(Number(inputs.margin.value)),
+      parse: t => {
+        t = t.trim().toLowerCase().replace('−', '-');
+        if (/^(tie|tied|0)$/.test(t)) return 0;
+        const m = t.match(/^(?:home\s+)?(up|down|\+|-)?\s*(\d+)$/);
+        return m ? (m[1] === 'down' || m[1] === '-' ? -1 : 1) * Number(m[2]) : null;
+      }
+    },
+    spread: {
+      edit: () => String(Number(inputs.spread.value)),
+      parse: t => {
+        t = t.trim().toLowerCase().replace('−', '-');
+        if (/^(pk|pick|pickem|pick'em|pick’em|0)$/.test(t)) return 0;
+        const m = t.match(/^(home|away|\+|-)?\s*(\d+(?:\.\d+)?)$/);
+        if (!m) return null;
+        return (m[1] === 'away' || m[1] === '-' ? -1 : 1) * Math.round(Number(m[2]) * 2) / 2;   // half points
+      }
+    }
+  };
+  for (const [key, ed] of Object.entries(editors)) {
+    const field = $(`${key}-out`), slider = inputs[key];
+    let cancelled = false;
+    const apply = () => { const v = ed.parse(field.value); if (v !== null && Number.isFinite(v)) slider.value = clamp(v, slider); };
+    field.addEventListener('focus', () => { cancelled = false; field.value = ed.edit(); fit(field); field.select(); });
+    field.addEventListener('input', () => fit(field));
+    field.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); field.blur(); }
+      if (e.key === 'Escape') { e.preventDefault(); cancelled = true; field.blur(); }
+    });
+    field.addEventListener('blur', () => { if (!cancelled) apply(); update(); });
+  }
+
+  Object.values(inputs).forEach(el => el.addEventListener('input', update));
+  addEventListener('resize', update);
+  document.querySelectorAll('input[name=pos]').forEach(el => el.addEventListener('change', update));
+  update();
+  load();
+})();
+</script>
+</body>
+</html>

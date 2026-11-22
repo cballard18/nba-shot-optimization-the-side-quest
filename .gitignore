@@ -3,5 +3,5 @@
 .RData
 .Rproj.user/
 
-# data (rebuild with get_pbp.R / eWP.R)
-datasets/*.parquet
+# data (rebuild with 01_data.R / 03_ewp.R)
+data/*.parquet
