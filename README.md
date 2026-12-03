@@ -36,21 +36,6 @@ cd interactive && python3 -m http.server
 
 then open `localhost:8000/index.html` or `localhost:8000/win-probability.html`.
 
-To publish, upload the whole `interactive/` folder to any static host and embed each page with an iframe. Each page posts its height to the parent so the iframe fits its content:
-
-```html
-<iframe id="make-the-call" src="https://YOURSITE/interactive/index.html"
-  style="width:100%;max-width:720px;height:640px;border:0" loading="lazy"></iframe>
-<script>
-  addEventListener('message', e => {
-    if (e.data?.type === 'make-the-call:height')
-      document.getElementById('make-the-call').style.height = e.data.height + 'px';
-  });
-</script>
-```
-
-For the calculator, use `win-probability.html` and the message type `wp-calculator:height`.
-
 ## Caveats
 
 - Not causal: real shot choice also reflects the defense, personnel and the shot clock.

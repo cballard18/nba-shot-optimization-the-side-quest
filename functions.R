@@ -243,13 +243,14 @@ outcome_wp <- function(sims, shot_type) {
 #               "after_turnover", "after_oreb", "sideout", "period_start". changes how much clock
 #               the shot takes, not its odds
 #  n            sims per shot type
+#  seed         for reproducible numbers
 #  file         if given, the chart is saved there
 #
 #returns a list: plot, the outcome table, and the summary (edge, agreement, rec). printing it
 #(e.g. calling ewp_table() at the console) draws the chart; use $table / $summary for the numbers.
 #example: ewp_table(secs_left = 24, margin = -3)
 ewp_table <- function(secs_left, margin, period = 4, start_type = "after_dreb", n = N_SIMS,
-                      file = NULL) {
+                      seed = 2026, file = NULL) {
   max_secs <- nbasim_ns$period_length(period)
   if (secs_left < 0 || secs_left > max_secs)
     stop(sprintf("secs_left must be between 0 and %d in period %d", max_secs, period), call. = FALSE)
@@ -259,6 +260,7 @@ ewp_table <- function(secs_left, margin, period = 4, start_type = "after_dreb", 
   #the shooting team is team 1 in nbasim; only the margin matters to the models
   state <- tibble(home_margin = margin, end_game_seconds_remaining = secs_left,
     period = period, start_type = start_type)
+  set.seed(seed)
   sims <- simulate_shots(state, n = n)
   before <- win_prob(sim_states(state))
   edge <- ewp(sims, "3PT") - ewp(sims, "2PT")  #1 x 20, one per WP net
@@ -281,8 +283,11 @@ ewp_table <- function(secs_left, margin, period = 4, start_type = "after_dreb", 
 
   e <- summary$ewp3_net
   agree <- if (e < 0) 1 - summary$share_models_3 else summary$share_models_3
-  lead <- if (abs(e) < 0.0005) "A two and a three come out even" else
-    sprintf("A %s comes out %.1f points ahead", if (e < 0) "two" else "three", 100 * abs(e))
+  #gap between the two totals as shown (rounded to 0.1), so the subtitle matches the chart
+  shown <- round(1000 * set_names(totals$ewp, totals$shot)) / 10
+  gap <- shown[["3PT"]] - shown[["2PT"]]
+  lead <- if (gap == 0) "A two and a three come out even" else
+    sprintf("A %s comes out %.1f points ahead", if (gap < 0) "two" else "three", abs(gap))
   verdict <- case_when(
     summary$rec != "neutral" ~ sprintf("and %.0f%% of the 20 models agree", 100 * agree),
     abs(e) <= EWP_THRESHOLD ~ "under the 1-point bar, so there is no clear edge",
@@ -357,7 +362,7 @@ print.ewp_table <- function(x, ...) {
 
 #what happens after a forced shot, as a tree: how the shot ends (same five outcomes as ewp_table),
 #then the next event (the free throws, or the second chance after an offensive rebound). each node
-#shows its chance and the shooting team's average win probability once the possession ends.
+#shows its chance (the returned node table also has the average win probability after each).
 #paths come from nbasim's sim_paths().
 #
 #  secs_left  seconds left in the period
@@ -376,7 +381,6 @@ outcome_path_chart <- function(secs_left, margin, shot = "fg2a", period = 4, n =
     start_type = "after_dreb")
   set.seed(seed)
   paths <- as_tibble(sim_paths(sim_states(state), action = shot, n = n))
-  before <- win_prob(sim_states(state))
 
   second_chance <- function(seg) {
     ev <- str_match(seg, "^T1 (\\S+)")[, 2]
@@ -432,10 +436,10 @@ outcome_path_chart <- function(secs_left, margin, shot = "fg2a", period = 4, n =
   lvl2 <- lvl2 |> inner_join(select(leaves, outcome, next_event, y), by = c("outcome", "next_event"))
   y0 <- mean(range(lvl1$y))
 
-  X0 <- 0; X1 <- 1; X1_END <- 1.86; X2 <- 2.06
-  ELBOW1 <- 0.8; ELBOW2 <- 1.96
+  X0 <- 0; X1 <- 1; X1_END <- 1.6; X2 <- 1.8
+  ELBOW1 <- 0.8; ELBOW2 <- 1.7
   col <- if (shot == "fg3a") COL_3 else COL_2
-  node_lab <- function(name, p, wp) sprintf("%s\n%s of attempts  ·  win prob. after %s", name, pct(p), pct(wp))
+  node_lab <- function(name, p) sprintf("%s\n%s of attempts", name, pct(p))
 
   #elbow connectors, width by chance
   links1 <- bind_rows(
@@ -459,7 +463,6 @@ outcome_path_chart <- function(secs_left, margin, shot = "fg2a", period = 4, n =
 
   situation <- case_when(margin == 0 ~ "Tied", margin > 0 ~ paste("Up", margin), TRUE ~ paste("Down", -margin))
   shot_name <- if (shot == "fg3a") "a Three" else "a Two"
-  ewp_after <- sum(paths$share * paths$ewp1)
 
   p <- ggplot() +
     #opaque tint, so overlapping trunks don't darken
@@ -467,25 +470,23 @@ outcome_path_chart <- function(secs_left, margin, shot = "fg2a", period = 4, n =
       linejoin = "round") +
     geom_path(data = links2, aes(x, y, group = id, linewidth = p), color = tint(col, 0.5), lineend = "round",
       linejoin = "round") +
-    annotate("text", x = X0, y = y0, label = paste0("Shoot ", tolower(shot_name), "\nwin prob. now ", pct(before)),
+    annotate("text", x = X0, y = y0, label = paste0("Shoot ", tolower(shot_name)),
       hjust = 0, size = 4.4, fontface = "bold", color = INK, lineheight = 1.1) +
-    geom_text(data = lvl1, aes(X1, y, label = node_lab(outcome_labels[as.character(outcome)], p, wp)),
+    geom_text(data = lvl1, aes(X1, y, label = node_lab(outcome_labels[as.character(outcome)], p)),
       hjust = 0, size = 3.7, color = INK, lineheight = 1.15) +
-    geom_text(data = lvl2, aes(X2, y, label = node_lab(next_event, p, wp)),
+    geom_text(data = lvl2, aes(X2, y, label = node_lab(next_event, p)),
       hjust = 0, size = 3.3, color = INK, lineheight = 1.1) +
     geom_text(data = heads, aes(X2, y, label = lab), hjust = 0, size = 3.1, fontface = "bold", color = MUTED) +
     scale_linewidth(range = c(0.4, 9), guide = "none") +
-    scale_x_continuous(limits = c(0, 3.1), expand = c(0, 0)) +
+    scale_x_continuous(limits = c(0, 2.6), expand = c(0, 0)) +
     scale_y_continuous(expand = expansion(add = c(0.5, 0.8))) +
     coord_cartesian(clip = "off") +
     labs(
       title = sprintf("What Happens After %s: %s, %s Left", shot_name, situation, clock_lab(secs_left)),
-      subtitle = sprintf("Margin from the shooting team's view  |  Win probability before the shot: %s  |  Expected win probability after the possession: %s",
-        pct(before), pct(ewp_after)),
+      subtitle = "Chance of each outcome, margin from the shooting team's view",
       caption = paste0(
         "Simulated with nbasim (", scales::comma(n), " sims): league-average shot odds, then free throws, rebounds and ",
         "what follows an offensive rebound from nbasim's models.\n",
-        "Win prob. after: average once the other team gets the ball (or the result, if the game ends). ",
         "Line width = chance. Shares are of all attempts; branches under 0.1% not shown."),
       x = NULL, y = NULL
     ) +
@@ -495,7 +496,7 @@ outcome_path_chart <- function(secs_left, margin, shot = "fg2a", period = 4, n =
       plot.subtitle = element_text(size = 10, color = MUTED, margin = margin(b = 14)),
       plot.margin = margin(18, 24, 12, 18)
     )
-  if (!is.null(file)) ggsave(file, p, width = 12, height = 8, dpi = 300)
+  if (!is.null(file)) ggsave(file, p, width = 10.5, height = 8, dpi = 300)
   structure(list(plot = p, nodes = bind_rows(lvl1, select(lvl2, -y_parent))), class = "outcome_path")
 }
 

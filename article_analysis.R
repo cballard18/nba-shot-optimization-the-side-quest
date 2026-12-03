@@ -27,12 +27,69 @@ game_wp_chart(401859966, flip = TRUE, file = "figures/fig3_knicks_spurs_wp.png")
 print(read_csv("models/ensemble_summary.csv", show_col_types = FALSE))
 
 
-#### figure 4: outcome paths after a two, down 4 with 40s left ####
+#### calibration: how often teams win at a given model win probability (held-out test games) ####
 
-outcome_path_chart(secs_left = 40, margin = -4, shot = "fg2a", file = "figures/fig4_outcome_path_down4.png")
+split_games <- read_parquet("models/split_games.parquet")
+test_pbp <- read_parquet("data/clean_pbp.parquet") |>
+  filter(!is.na(home_team_pos)) |>
+  semi_join(filter(split_games, split == "test"), by = "game_id")
+test_pbp$wp <- predict_wp(load_wp_ensemble(), test_pbp)
+test_pbp <- mutate(test_pbp, window = if_else(end_game_seconds_remaining <= 180, "Last 3 minutes", "All plays"))
+#plays in the last 3 minutes count in both
+calib_data <- bind_rows(mutate(test_pbp, window = "All plays"), filter(test_pbp, window == "Last 3 minutes"))
+
+#win rate for plays within 2.5 points of each model win probability
+calib_check <- function(d) map_dfr(c(.10, .25, .50, .75, .90), \(t) {
+  b <- filter(d, abs(wp - t) <= 0.025)
+  tibble(model_wp = t, plays = nrow(b), games = n_distinct(b$game_id), win_rate = mean(b$home_win))
+})
+print(calib_data |> group_by(window) |> group_modify(\(d, k) calib_check(d)) |> ungroup())
+
+#figure: 5-point bins, model win probability vs actual win rate
+calib_bins <- calib_data |>
+  mutate(bin = pmin(floor(wp * 20), 19)) |>
+  summarise(model_wp = mean(wp), win_rate = mean(home_win), plays = n(), .by = c(window, bin)) |>
+  filter(plays >= 100)
+#direct labels in the open space either side of the diagonal
+calib_labs <- tribble(
+  ~window,          ~model_wp, ~win_rate, ~hjust,
+  "Last 3 minutes",  0.40,      0.60,      1,
+  "All plays",       0.62,      0.40,      0
+)
+
+p_calib <- ggplot(calib_bins, aes(model_wp, win_rate, color = window)) +
+  geom_abline(slope = 1, intercept = 0, color = "gray75", linewidth = 0.5, linetype = "dashed") +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 2.2) +
+  geom_text(data = calib_labs, aes(label = window, hjust = hjust), size = 3.8, fontface = "bold") +
+  scale_color_manual(values = c("All plays" = "gray60", "Last 3 minutes" = INK), guide = "none") +
+  scale_x_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.25), labels = scales::percent) +
+  scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.25), labels = scales::percent) +
+  coord_equal() +
+  labs(
+    title = "Win Probability Model Calibration",
+    subtitle = "How often the home team won at each model win probability, held-out test games",
+    x = "Model win probability",
+    y = "Actual win rate",
+    caption = "Plays grouped in 5-point bins; bins with fewer than 100 plays dropped. Dashed line: perfect calibration."
+  ) +
+  theme_article() +
+  theme(
+    plot.title = element_text(face = "bold", size = 17, color = INK),
+    axis.text = element_text(color = MUTED, size = 9.5),
+    axis.title = element_text(color = MUTED, size = 10),
+    panel.grid.major = element_line(color = "gray92", linewidth = 0.4)
+  )
+ggsave("figures/fig_calibration.png", p_calib, width = 7, height = 7.5, dpi = 300)
+rm(test_pbp, calib_data); invisible(gc())
+
+
+#### figure 4: outcome paths after a two, up 2 with 40s left ####
+
+outcome_path_chart(secs_left = 40, margin = 2, shot = "fg2a", file = "figures/fig4_outcome_path_up2.png")
 
 #real shot mix at the same spot, for comparison
-print(shot_mix(secs_left = 40, margin = -4, period = 4, window = 0))
+print(shot_mix(secs_left = 40, margin = 2, period = 4, window = 0))
 
 
 #### how often each shot is clearly recommended ####
