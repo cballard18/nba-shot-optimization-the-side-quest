@@ -2,12 +2,12 @@
 <!--
   Make the Call: the article's "test the theory" game. Data: spots/ (from interactive_sims.R).
 
-  Host this whole folder (index.html + spots/) as static files, e.g. at https://YOURSITE/make-the-call/.
+  Host this whole folder (index.html + spots/) as static files, e.g. at https://cballard18.github.io/NBA-Shot-Optimization/make-the-call/.
   It must be served over http(s); opening the file directly won't load the data.
 
   Embed on your site (the iframe resizes itself to fit each stage of the game):
 
-    <iframe id="make-the-call" src="https://YOURSITE/make-the-call/" title="Make the Call: 2 or 3?"
+    <iframe id="make-the-call" src="https://cballard18.github.io/NBA-Shot-Optimization/make-the-call/" title="Make the Call: 2 or 3?"
       style="width:100%;max-width:720px;height:640px;border:0;display:block;margin:0 auto" loading="lazy"></iframe>
     <script>
       addEventListener('message', e => {
@@ -21,7 +21,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <title>Make the Call: 2 or 3?</title>
+<script>if (window.parent !== window) document.documentElement.classList.add('embedded');</script>
 <meta name="description" content="A random late-game spot. Shoot a 2 or a 3, watch the game play out to the buzzer, and see if you made the right call.">
 <style>
   :root {
@@ -43,24 +45,45 @@
   html, body { margin: 0; background: var(--surface); color: var(--ink);
     font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
   .game { max-width: 720px; margin: 0 auto; padding: 18px 16px 22px; }
-  h1 { font-size: 20px; margin: 0 0 2px; }
-  .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 14px; }
+  /* inside an iframe: fill the frame so the game lines up with the host page's text */
+  .embedded .game { max-width: none; padding-left: 0; padding-right: 0; padding-bottom: 2px; }
 
-  /* scoreboard */
-  .board { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px;
-    background: var(--panel); border-radius: 10px; padding: 14px 16px; }
-  .team { display: flex; flex-direction: column; }
+  /* scoreboard: team markers match the court (ink disc = you, ringed white disc = opponent) */
+  .board { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 6px 12px;
+    background: var(--surface); border: 1px solid var(--hair); border-radius: 14px; padding: 14px 18px 12px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 6px 18px rgba(0,0,0,.04); }
+  .team { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .team.opp { align-items: flex-end; text-align: right; }
-  .team .name { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
-  .team .pts { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.05; }
-  .ball { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); margin-left: 6px;
-    vertical-align: middle; visibility: hidden; }
-  .team.has-ball .ball { visibility: visible; }
+  .team .name { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--ink-2); font-weight: 700; min-height: 22px; }
+  .mark { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .you .mark { background: var(--ink); }
+  .opp .mark { background: #fff; box-shadow: inset 0 0 0 1.6px var(--ink); }
+  .poss { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; letter-spacing: .08em; font-weight: 800;
+    color: #7a4f12; background: #fbecd2; border-radius: 999px; padding: 2px 8px 2px 4px;
+    opacity: 0; transform: scale(.85); transition: opacity .2s, transform .2s; }
+  .poss::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #e9a53c; box-shadow: inset 0 0 0 1px #7a4f12; }
+  .team.has-ball .poss { opacity: 1; transform: none; }
   .team:not(.has-ball) .ball-sr { display: none; }
-  .clock { text-align: center; }
-  .clock .per { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .06em; }
-  .clock .time { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .team .pts { font-size: 46px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1; }
+  .team .pts.bump { animation: bump .5s ease-out; }
+  @keyframes bump { 0% { transform: translateY(0); } 30% { transform: translateY(-4px); color: #b8770e; } 100% { transform: none; } }
+  .clock { text-align: center; padding-bottom: 2px; }
+  .clock .per { font-size: 11px; color: var(--muted); font-weight: 700; letter-spacing: .1em; margin-bottom: 4px; }
+  .clock .time { display: inline-block; min-width: 92px; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1;
+    color: #fff; background: var(--ink); border-radius: 8px; padding: 7px 12px 6px; transition: background .3s; }
+  .clock.late .time { background: var(--loss); }
+  .wpbar { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 10px;
+    margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--hair); font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .wpbar .lab { grid-column: 2; grid-row: 1; justify-self: center; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .wpbar #wpb-you { grid-column: 1; grid-row: 1; } .wpbar #wpb-opp { grid-column: 3; grid-row: 1; color: var(--ink-2); }
+  .wp-track { grid-column: 1 / -1; display: flex; gap: 2px; height: 8px; }
+  .wp-track i { display: block; height: 100%; border-radius: 4px; transition: flex-basis .45s ease-out; }
+  .wp-track .y { background: var(--ink); flex: 0 0 50%; }
+  .wp-track .o { background: #fff; box-shadow: inset 0 0 0 1.4px var(--ink); flex: 1 1 auto; }
+  .court-view { margin-top: 12px; }
   .situation { text-align: center; margin: 14px 0 10px; font-size: 16px; }
+  .choices + .court-view { margin-top: 12px; }
   .situation b { font-weight: 700; }
 
   /* choice */
@@ -68,28 +91,29 @@
   .choices button { font: inherit; font-size: 17px; font-weight: 700; color: var(--ink); background: var(--surface);
     border: 1px solid var(--hair); border-radius: 10px; padding: 14px 10px; cursor: pointer;
     display: flex; align-items: center; justify-content: center; gap: 10px; transition: background .15s; }
-  .choices button:hover { background: var(--panel); }
+  .choices button:hover:not([disabled]) { border-color: var(--c); background: color-mix(in srgb, var(--c) 7%, #fff); }
+  #pick-2 { --c: var(--two); } #pick-3 { --c: var(--three); }
   .swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; }
   .choices button[disabled] { cursor: default; opacity: .45; }
-  .choices button.picked { opacity: 1; border-color: var(--ink); }
+  .choices button.picked { opacity: 1; border-color: var(--c); background: color-mix(in srgb, var(--c) 10%, #fff); box-shadow: inset 0 0 0 1px var(--c); }
 
   /* play-by-play + chart */
-  .live { display: none; margin-top: 16px; }
+  .live { display: none; margin-top: 14px; }
   .live.on { display: block; }
-  .wp-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 2px; }
-  .wp-head .lab { font-size: 13px; color: var(--muted); font-weight: 600; }
-  .wp-head .now { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .chart { position: relative; }
-  .chart svg { display: block; width: 100%; height: 150px; overflow: visible; }
+  .chart svg { display: block; width: 100%; height: 120px; overflow: visible; }
   .tip { position: absolute; pointer-events: none; background: var(--ink); color: #fff; font-size: 12px; border-radius: 6px;
     padding: 5px 8px; white-space: nowrap; transform: translate(-50%, -115%); display: none; }
-  .log { list-style: none; margin: 10px 0 0; padding: 0; max-height: 220px; overflow-y: auto;
+  .log { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto;
     border-top: 1px solid var(--hair); scrollbar-width: thin; scrollbar-color: #cfcfca transparent; }
   .log li { display: grid; grid-template-columns: 82px 1fr auto; gap: 10px; padding: 7px 2px; border-bottom: 1px solid var(--hair);
     font-size: 14px; animation: fade .25s ease-out; }
   .log .t { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
   .log .sc { color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: 13px; }
   .log li.you .what { font-weight: 600; }
+  .log .what::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: 1px;
+    background: #fff; box-shadow: inset 0 0 0 1.4px var(--ink); }
+  .log li.you .what::before { background: var(--ink); box-shadow: none; }
   @keyframes fade { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 
   /* reveal */
@@ -99,6 +123,9 @@
   .badge { font-size: 12px; font-weight: 700; color: #fff; border-radius: 999px; padding: 3px 10px; letter-spacing: .04em; }
   .badge.win { background: var(--win); } .badge.loss { background: var(--loss); }
   .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .wp-card { grid-column: 1 / -1; }
+  .wp-card .chart { margin-top: 8px; }
+  @media (min-width: 760px) { .cards { grid-template-columns: repeat(3, 1fr); } .wp-card { grid-column: auto; } }
   .card { background: var(--panel); border-radius: 10px; padding: 12px 14px; }
   .card .big { font-size: 17px; font-weight: 700; margin: 0 0 6px; color: var(--ink); }
   .card p { margin: 0 0 6px; font-size: 14px; color: var(--ink-2); }
@@ -136,21 +163,23 @@
     text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   @media (max-width: 520px) {
     .cards { grid-template-columns: 1fr; }
-    .team .pts { font-size: 34px; }
-    .clock .time { font-size: 24px; }
+    .board { padding: 12px 12px 10px; column-gap: 8px; }
+    .team .pts { font-size: 36px; }
+    .clock .time { font-size: 21px; min-width: 74px; padding: 6px 8px 5px; }
+    .poss { font-size: 0; gap: 0; padding: 2px; }
   }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
 <main class="game" id="game">
-  <h1>Make the Call</h1>
-  <p class="sub">You get a random late-game situation and the ball. Choose a 2 or a 3. After that shot, both teams play on their own to the final buzzer.</p>
 
   <div class="board">
-    <div class="team you has-ball" id="you"><span class="name">You <span class="ball" title="Has the ball"></span><span class="sr-only ball-sr">(has the ball)</span></span><span class="pts" id="you-pts">–</span></div>
-    <div class="clock"><div class="per" id="per">Q4</div><div class="time" id="clock">–:––</div></div>
-    <div class="team opp" id="opp"><span class="name"><span class="ball" title="Has the ball"></span><span class="sr-only ball-sr">(has the ball)</span> Opponent</span><span class="pts" id="opp-pts">–</span></div>
+    <div class="team you has-ball" id="you"><span class="name"><i class="mark"></i>You<span class="poss" aria-hidden="true">Ball</span><span class="sr-only ball-sr">(has the ball)</span></span><span class="pts" id="you-pts">–</span></div>
+    <div class="clock" id="clockbox"><div class="per" id="per">Q4</div><div class="time" id="clock">–:––</div></div>
+    <div class="team opp" id="opp"><span class="name"><span class="poss" aria-hidden="true">Ball</span><span class="sr-only ball-sr">(has the ball)</span>Opponent<i class="mark"></i></span><span class="pts" id="opp-pts">–</span></div>
+    <div class="wpbar" aria-label="Win probability"><span id="wpb-you">–</span><span class="lab">Win probability</span><span id="wpb-opp">–</span>
+      <div class="wp-track" aria-hidden="true"><i class="y" id="wpb-fill"></i><i class="o"></i></div></div>
   </div>
   <div class="situation" id="situation">Setting up a game…</div>
 
@@ -158,10 +187,9 @@
     <button id="pick-2" disabled><span class="swatch" style="background:var(--two)"></span>Shoot a 2</button>
     <button id="pick-3" disabled><span class="swatch" style="background:var(--three)"></span>Shoot a 3</button>
   </div>
+  <svg id="court" class="court-view" role="img" aria-label="Court view: an illustration of each simulated play"></svg>
 
   <section class="live" id="live">
-    <div class="wp-head"><span class="lab">Your win probability</span><span class="now" id="wp-now"></span></div>
-    <div class="chart" id="chart"><svg id="svg" role="img" aria-label="Your win probability after each play"></svg><div class="tip" id="tip"></div></div>
     <ol class="log" id="log" aria-label="Play-by-play" aria-live="polite"></ol>
     <div class="actions" id="skip-row"><button class="skip" id="skip">Skip to the end</button></div>
   </section>
@@ -180,6 +208,11 @@
         <div class="luck-track"><span class="luck-dot" id="luck-dot"></span></div>
         <div class="luck-ends"><span>Unluckiest</span><span>Typical</span><span>Luckiest</span></div>
       </div>
+      <div class="card wp-card">
+        <h2 class="big">Your win probability</h2>
+        <p id="wp-text"></p>
+        <div class="chart" id="chart"><svg id="svg" role="img" aria-label="Your win probability after each play"></svg><div class="tip" id="tip"></div></div>
+      </div>
     </div>
     <div class="actions"><button class="again" id="again">Play another</button></div>
   </section>
@@ -187,13 +220,16 @@
   <p class="foot"><b>How it works.</b> Every game is simulated with nbasim, built from 2016–2026 NBA play-by-play. Both teams shoot at league average, there’s no home court, and your possession starts after a defensive rebound. The model calls a shot only when it adds at least 1% to your win probability and 18 of its 20 models agree.</p>
 </main>
 
+<script src="court.js"></script>
 <script>
 (() => {
   const RIGHT_CALL_SHARE = 0.85;   // draws from spots where the model has a clear call
   const WINDOW = 30;               // seconds per time window in the draw
-  const STEP_MS = 1300;            // delay between plays
+  const ANIM_MS = 900;             // court animation for each play
+  const GAP_MS = 190;              // pause after each play
   const BASE = 100;                // opponent's displayed score at the start
   const COL = { two: getVar('--two'), three: getVar('--three') };
+  const court = Court.mount(document.getElementById('court'));
 
   const $ = id => document.getElementById(id);
   let index = null, spot = null, wp0 = null, run = null, choice = null, timer = null, shown = 0, last = null;
@@ -232,35 +268,67 @@
     return (last = pick(pool));
   }
 
+  // ?spot=m2_t40 opens on that spot (up 2, 40s left); later spots are drawn as usual.
+  // &lock keeps every game on that spot ("Play another" replays it with a new simulated game).
+  // &edge=-0.0195 replaces that spot's eWP edge (3 minus 2), so an embed can match a number its page
+  // quotes from a separate run of the same simulation (the article's +1.9 table vs the grid's 2.1)
+  const params = new URLSearchParams(location.search);
+  let fixed = /^m(-?\d+)_t(\d+)$/.exec(params.get('spot') || '');
+  const locked = params.has('lock');
+  const fixedEdge = params.has('edge') && Number.isFinite(+params.get('edge')) ? +params.get('edge') : null;
+  function fixedSpot() {
+    if (!fixed) return null;
+    const m = +fixed[1], t = +fixed[2];
+    if (!locked) fixed = null;
+    const i = index.m.findIndex((v, j) => v === m && index.t[j] === t);
+    return i < 0 ? null : (last = { m, t, rec: index.rec[i], wp0: index.wp0?.[i], edge: fixedEdge });
+  }
+
   async function newSpot() {
     const keepFocus = $('game').contains(document.activeElement);
     clearTimeout(timer);
+    run = null;
+    court.setup(1);
     $('live').classList.remove('on'); $('reveal').classList.remove('on');
     $('log').innerHTML = ''; $('svg').innerHTML = '';
+    $('you-pts').textContent = '–'; $('opp-pts').textContent = '–';  // a new game, not a score change
     ['pick-2', 'pick-3'].forEach(id => { $(id).disabled = true; $(id).classList.remove('picked'); });
     $('situation').textContent = 'Setting up a game…';
     try {
       if (!index) index = await (await fetch('spots/index.json')).json();
-      const s = drawSpot();
+      const s = fixedSpot() || drawSpot();
       wp0 = s.wp0 ?? null;
       spot = await (await fetch(`spots/m${s.m}_t${s.t}.json`)).json();
+      if (s.edge != null) spot.edge = s.edge;
     } catch (e) {
       $('situation').innerHTML = '<span class="err">Couldn’t load this game. Check your connection, then</span><button class="retry" id="retry">try again</button>';
       $('retry').onclick = newSpot;
       return;
     }
-    setBoard(BASE + spot.m, BASE, 4, clk(spot.t), 1);
+    setBoard(BASE + spot.m, BASE, 4, spot.t, 1, wp0);
     $('situation').innerHTML = `<b>${situationText(spot.m)}</b> with <b>${mmss(spot.t)}</b> left, and it’s your ball. 2 or 3?`;
     ['pick-2', 'pick-3'].forEach(id => $(id).disabled = false);
     if (keepFocus) $('pick-2').focus({ preventScroll: true });
     postHeight();
   }
 
-  function setBoard(you, opp, per, clock, off) {
-    $('you-pts').textContent = you; $('opp-pts').textContent = opp;
-    $('per').textContent = perText(per); $('clock').textContent = clock;
+  // secs: seconds left in the period. wp: your win probability (null hides it)
+  function setBoard(you, opp, per, secs, off, wp) {
+    for (const [id, v] of [['you-pts', you], ['opp-pts', opp]]) {
+      const el = $(id), changed = el.textContent !== '–' && el.textContent !== String(v);
+      el.textContent = v;
+      if (changed) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+    }
+    $('per').textContent = perText(per); $('clock').textContent = clk(secs);
+    $('clockbox').classList.toggle('late', secs < 10);
     $('you').classList.toggle('has-ball', off === 1); $('opp').classList.toggle('has-ball', off === 2);
+    const has = wp != null;
+    $('wpb-you').textContent = has ? `You ${pctSmall(wp)}` : '–';
+    $('wpb-opp').textContent = has ? `${pctSmall(1 - wp)} Opp.` : '–';
+    $('wpb-fill').style.flexBasis = has ? `calc(${(100 * wp).toFixed(1)}% - 1px)` : '50%';
   }
+  // whole percents, without showing a game that isn't over as 0% or 100%
+  const pctSmall = p => p > 0 && p < .005 ? '<1%' : p < 1 && p > .995 ? '>99%' : pct(p);
 
   // ---- play-by-play text. two names only: "You" and "Opponent"
   function describe(ev, i) {
@@ -293,7 +361,7 @@
   }
 
   // ---- win probability line (one series: no legend, the label above names it)
-  const H = 150, PAD = { l: 34, r: 8, t: 8, b: 20 };
+  const H = 120, PAD = { l: 34, r: 8, t: 8, b: 20 };
   function elapsed(ev, i) {
     const left = toSecs(ev.c[i]), per = ev.p[i];
     return per === 4 ? spot.t - left : spot.t + (per - 5) * 300 + (300 - left);
@@ -335,7 +403,6 @@
     }
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.innerHTML = h;
-    $('wp-now').textContent = pts.length ? pct(ev.wp[upto]) : '';
     // crosshair + tooltip
     const hit = $('hit'); if (!hit) return;
     hit.onmousemove = e => {
@@ -371,20 +438,32 @@
     li.querySelector('.what').textContent = describe(ev, i);
     $('log').prepend(li);
   }
-  function step() {
-    const ev = run.ev, i = shown;
+  // the board, the log and the chart catch up once the court has played the event out
+  function show(i) {
+    const ev = run.ev;
     addRow(i);
     const nextOff = i + 1 < ev.o.length ? ev.o[i + 1] : 0;
-    setBoard(BASE + ev.s1[i], BASE + ev.s2[i], ev.p[i], clk(toSecs(ev.c[i])), nextOff);
-    drawChart(i);
-    shown++;
-    if (shown < ev.e.length) timer = setTimeout(step, STEP_MS);
-    else finish();
+    // at the buzzer the game is decided
+    const wp = i === ev.e.length - 1 ? run.won : ev.wp[i];
+    setBoard(BASE + ev.s1[i], BASE + ev.s2[i], ev.p[i], toSecs(ev.c[i]), nextOff, wp);
+  }
+  // the court sets the pace: the next play starts when this one has finished animating
+  function step() {
+    const i = shown;
+    court.play(run.ev, i, ANIM_MS, () => {
+      show(i);
+      shown++;
+      if (shown < run.ev.e.length) timer = setTimeout(step, GAP_MS);
+      else finish();
+    });
   }
   function skip() {
     clearTimeout(timer);
-    while (shown < run.ev.e.length - 1) addRow(shown++);
-    step();
+    court.stop();
+    const n = run.ev.e.length;
+    while (shown < n) show(shown++);
+    court.play(run.ev, n - 1, 0);
+    finish();
   }
 
   // ---- the reveal
@@ -445,7 +524,11 @@
       (p >= 50 ? `better than ${p}%` : `worse than ${100 - p}%`) + ` of simulated ${shots}.` +
       (won && mine.win < 0.5 ? ` You still won, which ${shotName(choice)} from here does in ${chance(mine.win)} of games.` : '');
     const dot = $('luck-dot'); dot.style.left = `${Math.min(97, Math.max(3, p))}%`; dot.style.background = COL[choice];
+    court.final(won);
     $('reveal').classList.add('on');
+    // the whole game's win probability, drawn once the card is visible (it sizes to the card)
+    $('wp-text').textContent = (wp0 == null ? '' : `${cap(chance(wp0))} before your shot, `) + `${chance(run.pwp)} once your possession ended.`;
+    drawChart(n);
     $('again').focus({ preventScroll: true });
     $('situation').innerHTML = `<b>${situationText(spot.m)}</b> with <b>${mmss(spot.t)}</b> left. You shot ${shotName(choice)}.`;
     postHeight();
@@ -453,9 +536,16 @@
 
   $('pick-2').onclick = () => choose('two');
   $('pick-3').onclick = () => choose('three');
+  // hovering a choice lights up that shot's zone on your end of the court
+  for (const [id, shot] of [['pick-2', 'two'], ['pick-3', 'three']]) {
+    const b = $(id), on = () => { if (!run) court.preview(shot); }, off = () => { if (!run) court.preview(''); };
+    b.addEventListener('pointerenter', on); b.addEventListener('focus', on);
+    b.addEventListener('pointerleave', off); b.addEventListener('blur', off);
+  }
   $('skip').onclick = skip;
   $('again').onclick = newSpot;
-  addEventListener('resize', () => { if (run && shown) drawChart(shown - 1); });
+  if (locked) $('again').textContent = 'Play it again';
+  addEventListener('resize', () => { if (run && $('reveal').classList.contains('on')) drawChart(run.ev.e.length - 1); });
   newSpot();
 })();
 </script>

@@ -1,0 +1,311 @@
+<!doctype html>
+<!--
+  "You Don't Need a Three Here." Mirrors https://thesidequest.com/posts/you-dont-need-a-three-here/
+  Chart data: data/ (from site_data.R). Games and the win probability model: make-the-call/ (from interactive_sims.R).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<title>You Don't Need a Three Here</title>
+<meta name="description" content="When does a two beat a three late in NBA games? A win probability model and a possession simulator, checked against what teams actually shoot.">
+<!-- a mirror: search engines should credit the original -->
+<link rel="canonical" href="https://thesidequest.com/posts/you-dont-need-a-three-here/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="You Don’t Need a Three Here">
+<meta property="og:description" content="When does a two beat a three late in NBA games? A win probability model and a possession simulator, checked against what teams actually shoot.">
+<meta property="og:url" content="https://cballard18.github.io/NBA-Shot-Optimization/">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<main>
+
+<header class="col">
+  <h1>You Don’t Need a Three Here</h1>
+  <p class="byline">By <b>Charlie Ballard</b> · December 2026 · 8 min read</p>
+  <p class="origin"><em>This article was originally published at <a href="https://thesidequest.com/posts/you-dont-need-a-three-here/">The Side Quest</a>.</em></p>
+</header>
+
+
+<section class="col" id="make-the-call">
+  <p>It's the 4th quarter with 40 seconds left in the game. You have the ball and are up by 2 points. Do you shoot a three or a two?</p>
+</section>
+<figure class="wide embed">
+  <iframe id="opener-game" src="make-the-call/?spot=m2_t40&amp;lock&amp;edge=-0.0194754" title="Make the call: up 2 with 0:40 left" loading="lazy"></iframe>
+  <noscript><p>Before the shot: 84.8% win probability. Taking a two raises it to 88.7%; taking a three raises it to 86.8% (+1.9 percentage points for the two).</p></noscript>
+</figure>
+
+<section class="col">
+  <p>If you chose two, congratulations! You earned your team an extra +1.9 points of expected winning percentage. This isn’t an isolated incident; if you break out the last three minutes of the game within a 10 point margin into second-and-score segments, we find that out of the 1,810 segments for the leading team, a two is preferred in 356 of them (19.7%) and a three is never recommended as optimal.</p>
+  <p>On the other hand, the suggestions for the trailing team almost all favor a three (15.9%) as opposed to a two (1.7%). This is pretty unsurprising as The Nerds have largely succeeded, at least at the pro level, in convincing the general public that teams should shoot more threes when trailing.</p>
+  <p>What about ties? In spots where there is a clear preference (29.8% of them), a two is always recommended.</p>
+  <p>So how did we get here? Where are all these numbers magically coming from? If you’re aware of the great 4th down debates in football, this is going to be familiar territory. For those unaware, The Nerds devised a system to identify the optimal fourth down decision by answering two questions: what is my chance of winning given each individual event occurring (convert/fail, make/miss), and how likely is each event to occur. Doing some basic math from here lets us see the expected win probability (eWP) gained (or lost) by each choice.</p>
+</section>
+
+<figure class="wide fig" id="colts" aria-labelledby="colts-title">
+  <h2 id="colts-title" class="fig-title">The Colts’ fourth-down decision</h2>
+  <p class="sub">Tied 20–20 · 3:21 left · Fourth and inches at Houston’s 36</p>
+  <div class="cf-card">
+    <div class="chart cf-field"></div>
+    <div class="colts-grid">
+      <div class="option" id="colts-go" data-opt="go">
+        <div class="opt-head"><h3>Go for it</h3><span class="opt-badge"></span></div>
+        <div class="total"></div>
+        <div class="stack" aria-hidden="true"><i></i><i></i></div>
+        <label for="p-convert">Chance to convert <output></output></label>
+        <input type="range" id="p-convert" min="0" max="100" value="81">
+        <ul></ul>
+      </div>
+      <div class="option" id="colts-kick" data-opt="kick">
+        <div class="opt-head"><h3>Kick a 54-yard field goal</h3><span class="opt-badge"></span></div>
+        <div class="total"></div>
+        <div class="stack" aria-hidden="true"><i></i><i></i></div>
+        <label for="p-make">Chance to make it <output></output></label>
+        <input type="range" id="p-make" min="0" max="100" value="42">
+        <ul></ul>
+      </div>
+    </div>
+  </div>
+  <p class="note">Multiply along each branch. Add the two results for each call. <a href="https://www.nfl.com/news/introducing-the-next-gen-stats-decision-guide-a-new-analytics-tool-for-fourth-do">Source: NFL Next Gen Stats</a> · <button class="reset" type="button" id="colts-reset">Reset</button></p>
+</figure>
+
+<section class="col">
+  <p>So how do we go from 4th downs to NBA shot types?</p>
+  <ul>
+    <li>Step 1 - Figure out how to quantify the chance of winning given any particular game state.</li>
+    <li>Step 2 - Build a Basketball Time Machine.</li>
+    <li>Step 3 - Combine our models and measure the results.</li>
+  </ul>
+
+  <h2 id="win-probability">Win Probability</h2>
+  <p>Have you ever seen one of these <a href="https://www.espn.com/nba/game/_/gameId/401859966">charts</a>?</p>
+  <p>This is an in-game win probability chart courtesy of ESPN. It’s a model that takes time, score, and a few other inputs to estimate the likelihood that a team will go on to win the game. In English, it allows us to identify the odds of a team winning given any situation in the game. With this as our scoring system, let's spin up our own model.</p>
+  <p>Here’s how it works:</p>
+  <ul>
+    <li>Collect NBA play-by-play data from 2016–2026.</li>
+    <li>Track home margin, time remaining in regulation, possession, and pregame spread.</li>
+    <li>Train 20 copies of a two-hidden-layer neural network, each on a resample of whole games. Sample plays from the last minute at 10 times the usual rate.</li>
+    <li>On the held-out games: 0.147 Brier score and 0.442 log loss. In the final three minutes, teams given a 75% win chance won 75.3% of the time.</li>
+  </ul>
+</section>
+
+<figure class="wide fig diagram">
+  <h3>From game state to win chance</h3>
+  <a href="assets/model-diagram.webp"><img src="assets/model-diagram.webp" loading="lazy" alt="Home margin, time remaining, possession, and pregame spread go into an ensemble of 20 models to estimate the home team’s win probability. Brier score 0.147, log loss 0.442; 75 percent predicted corresponds to 75.3 percent actual in the final three minutes."></a>
+</figure>
+
+<section class="col">
+  <p>Now that we have our model, we can feed it that same Knicks–Spurs Finals game and produce a nearly identical win probability chart.</p>
+</section>
+
+<figure class="wide fig" id="game-wp">
+  <h3>Spurs win probability by quarter</h3>
+  <p class="sub">2026 NBA Finals · Game 4</p>
+  <!-- the chart is the Spurs' win probability: above 50% the Spurs are favored, below it the Knicks -->
+  <div class="team-legend">
+    <span><img src="assets/logos/sas.svg" width="24" height="24" alt="">Spurs favored</span>
+  </div>
+  <div class="chart"></div>
+  <div class="team-legend below">
+    <span><img src="assets/logos/nyk.svg" width="24" height="24" alt="">Knicks favored</span>
+  </div>
+  <p class="result">Final · Knicks 107, Spurs 106</p>
+  <figcaption>Source: hoopR play-by-play and my win probability model</figcaption>
+</figure>
+
+<section class="col">
+  <p>To give you another idea of how this works, here’s what our model said before and after a couple notable plays in recent NBA history:</p>
+</section>
+
+<figure class="wide fig" id="notable">
+  <h3>Win probability</h3>
+  <div class="picker" role="group" aria-label="Win probability examples"></div>
+  <div class="np-card" data-panel="preset">
+    <div class="np-head">
+      <div class="np-photo"><img class="portrait" src="assets/portraits/kyrie.webp" width="260" height="190" alt=""></div>
+      <div class="np-meta">
+        <strong data-k="title"></strong>
+        <span data-k="game"></span>
+        <span class="matchup"><img data-k="team" src="assets/logos/cle.svg" width="24" height="24" alt="Cleveland Cavaliers"><span>vs.</span><img data-k="opp" src="assets/logos/gsw.svg" width="24" height="24" alt="Golden State Warriors"></span>
+      </div>
+      <a class="np-watch" data-k="replay" target="_blank" rel="noopener">Watch the play <span aria-hidden="true">↗</span></a>
+    </div>
+    <p class="np-hero" aria-live="polite"><span class="np-big" data-k="swing"></span><span class="np-cap" data-k="cap"></span></p>
+    <div class="chart np-meter"></div>
+    <p class="note" data-k="explainer"></p>
+  </div>
+  <div class="np-card np-custom" data-panel="custom" hidden>
+    <form class="np-form">
+      <label class="np-field"><span>Seconds remaining <output data-o="seconds"></output></span>
+        <input type="range" name="seconds" min="0" max="2880" step="1" value="105"></label>
+      <label class="np-field"><span>Home score margin <output data-o="margin"></output></span>
+        <input type="range" name="margin" min="-30" max="30" step="1" value="0"></label>
+      <label class="np-field"><span>Home pregame spread <output data-o="spread"></output></span>
+        <input type="range" name="spread" min="-15" max="15" step=".5" value="0"></label>
+      <div class="np-field"><span id="np-ball">Possession</span>
+        <div class="seg" role="group" aria-labelledby="np-ball"><button type="button" data-ball="1" aria-pressed="true">Home</button><button type="button" data-ball="0" aria-pressed="false">Away</button></div></div>
+    </form>
+    <div class="np-result">
+      <p class="np-hero" aria-live="polite"><span class="np-big" data-k="home"></span><span class="np-cap">Home win chance</span></p>
+      <div class="chart np-meter"></div>
+      <p class="note">Positive margin means home leads; positive spread means home was favored.</p>
+    </div>
+  </div>
+</figure>
+
+<section class="col">
+  <h2 id="playing-basketball-on-a-spreadsheet">Playing Basketball on a Spreadsheet</h2>
+  <p>Once we have a model to quantify how likely a team is to win at any given game state (Step 1), the next step is to build our Basketball Time Machine to figure out how likely each subsequent event is to occur (Step 2).</p>
+  <p>To do this, we use a combination of small ML models and Monte Carlo simulation for our engine. We use one model to predict the likelihood of a certain action occurring (i.e. shot attempt, turnover, etc.), and another to predict the duration of said action, given time and score for both. From here we sample from league average rates for FG%, FG3%, FT%, rebound rates, etc. to figure out if a shot was made and who got the rebound (if available). Finally, the simulator takes the ending state and starts the whole process over again until time expires. Here is the same possession played out with three sample outcomes from the simulator:</p>
+</section>
+
+<figure class="wide fig" id="possession">
+  <h3>Follow a possession</h3>
+  <p class="sub">You shoot a two, up 102–100 with 0:40 left. Pick what happens.</p>
+  <div class="board">
+    <div><div class="team">You</div><div class="pts" data-k="you">102</div></div>
+    <div class="clock"><small>Q4</small><span data-k="clock">0:40</span></div>
+    <div class="opp"><div class="team">Opponent</div><div class="pts" data-k="opp">100</div></div>
+  </div>
+  <svg id="pos-court" role="img" aria-label="Court view of the possession"></svg>
+  <div class="choice" role="group" aria-label="Choose an outcome from the simulator">
+    <button type="button" data-o="make" aria-pressed="false">Make</button>
+    <button type="button" data-o="miss" aria-pressed="false">Miss</button>
+    <button type="button" data-o="foul" aria-pressed="false">Get fouled</button>
+  </div>
+  <p class="pos-result" aria-live="polite">Choose an outcome from the simulator</p>
+  <p class="note"><a href="assets/simulation-diagram.webp">Full simulator flowchart</a> · <button class="reset" type="button" id="pos-reset">Reset</button></p>
+</figure>
+
+<section class="col">
+  <p>This model then lets us return to our earlier example (up 2, 40 seconds left) and chart out the likelihood of each subsequent event occurring from taking a two:</p>
+</section>
+
+<figure class="wide fig" id="outcomes">
+  <h3>If you shoot a two, what happens next?</h3>
+  <p class="sub">Share of 50,000 simulated two-point attempts · Up 2 with 0:40 left</p>
+  <div class="seg" role="group" aria-label="Shot type">
+    <button type="button" data-shot="two" aria-pressed="true"><span class="swatch" style="background:var(--two)"></span>A two</button>
+    <button type="button" data-shot="three" aria-pressed="false"><span class="swatch" style="background:var(--three)"></span>A three</button>
+  </div>
+  <div class="chart"></div>
+  <p class="note"><a href="assets/two-outcomes.webp">Full outcome tree</a></p>
+</figure>
+
+<section class="col">
+  <h2 id="models-all-the-way-down">Models All the Way Down</h2>
+  <p>Now that Step 1 (quantify winning percentage at any game state) and Step 2 (quantify likelihood of moving from any game state to another) are complete, the final step is to combine the two models and check out the results.</p>
+  <p>We’ll restrict this analysis to the last 3 minutes of regulation with ±10 points of scoring margin, looking for a win-probability edge of at least one percentage point and agreement across at least 18 of the 20 models. A rounding issue leaves some twos with exactly 18 votes unmarked on the map. Let’s start small by returning to our opening example.</p>
+  <p>Below we can see what our calculations look like for both options. We open up with an 84.8% chance of winning the game before doing anything, and simply getting a shot up and not turning the ball over increases our win probability. The best possible outcome is actually an and-1 on the three (98.0% WP) followed closely by making the three (97.0%), but these have a 0.3% and 35.3% chance of occurring respectively. Meanwhile, the two has a higher make rate (43.2%) and and-1 rate (3.7%) with slightly lower but still very high resulting win probabilities. This leads to a case where even though the three has better high end outcomes, the differences are too small and conversion rate is too low to make it a sensible recommendation.</p>
+</section>
+
+<figure class="wide fig" id="shot-choice">
+  <h3>Win chance by shot choice</h3>
+  <p class="sub">Up two, 0:40 left · 84.8% before the shot</p>
+  <div class="choice" role="group" aria-label="Choose a shot to compare">
+    <button type="button" data-shot="two" aria-pressed="true"><span class="swatch" style="background:var(--two)"></span>Shoot a two <span class="val">88.7%</span></button>
+    <button type="button" data-shot="three" aria-pressed="false"><span class="swatch" style="background:var(--three)"></span>Shoot a three <span class="val">86.8%</span></button>
+  </div>
+  <p class="readout" aria-live="polite"></p>
+  <div class="chart"></div>
+  <table>
+    <thead><tr><th scope="col">Outcome</th><th scope="col">Frequency</th><th scope="col">Win chance</th><th scope="col">Contribution</th></tr></thead>
+    <tbody></tbody>
+    <tfoot></tfoot>
+  </table>
+  <p class="note">Contribution = frequency × win chance.</p>
+</figure>
+
+<section class="col">
+  <p>We can then run this process over the entire grid of second-and-score combos as described above to produce a recommendation for each cell as seen below:</p>
+</section>
+
+<figure class="wide fig" id="rec-map">
+  <h3>Optimal shot selection by game situation</h3>
+  <p class="sub">The better shot for the team with the ball, last 3 minutes of the 4th quarter. Darker = bigger edge</p>
+  <div id="rec-legend"></div>
+  <div class="chart" id="rec-chart"></div>
+  <figcaption>A shot is marked when it adds more than 1% to win probability and 18 of 20 bootstrap models agree. Gray: too close to call. Rest of the possession simulated with nbasim; no home court. Hover a cell for details; click it to explore that score below.</figcaption>
+</figure>
+
+<figure class="wide fig" id="explorer">
+  <h3>Explore a spot</h3>
+  <p class="sub">Win probability a 3 adds over a 2, second by second. Band: 90% interval across 20 bootstrap models.</p>
+  <div class="controls">
+    <label>Score <select id="ex-margin"></select></label>
+    <label>Time left <input type="range" id="ex-secs" min="0" max="180" value="40"> <output></output></label>
+  </div>
+  <p class="readout" aria-live="polite"></p>
+  <div class="chart"></div>
+</figure>
+
+<section class="col">
+  <p>What we end up with tells a fairly clear story; in the final minutes of tight games trailing teams should shoot more threes and winning teams should shoot fewer. In particular, the recommendations split into two zones that move in opposite directions. Twos are favored from down 1 to up 4, and the window starts earlier the bigger the lead: down 1 in the last ~30 seconds, tied in the last 0:53, up 1 from 1:14 to the final second, up 2 from about 1:45 to 0:06, up 3 from roughly 2:15 to 0:38, and up 4 from 2:30 to 1:19.</p>
+  <p>Threes are favored from down 2 to down 6, and the window starts earlier the bigger the deficit: down 2 in the last 37 seconds, down 3 in the last 0:51, down 4 from 1:23 to the final second, down 5 from 1:52 to 0:23, and down 6 from about 2:02 to 1:42.</p>
+  <p>Below we break out the largest gains in eWP by time remaining for each margin:</p>
+</section>
+
+<figure class="wide fig" id="peaks">
+  <h3>Where shot type matters most</h3>
+  <p class="sub">Largest win probability gained by choosing the better shot, at each score margin (shooting team's view)</p>
+  <div class="chart"></div>
+  <figcaption>Label: peak edge and the time remaining when it occurs. Whiskers: 90% interval across 20 bootstrap models. Only situations where the better shot adds more than 1% and 18 of 20 models agree. Click a bar to open it in the explorer above.</figcaption>
+  <details><summary>Show as a table</summary><table><thead><tr><th scope="col">Score</th><th scope="col">Better shot</th><th scope="col">Peak edge</th><th scope="col">90% interval</th><th scope="col">Time left</th></tr></thead><tbody></tbody></table></details>
+</figure>
+
+<section class="col">
+  <p>The biggest differences show up at the buzzer, when there’s no time for another possession. Down one or tied, either basket wins, so the model favors the two by 19.3 and 10.6 percentage points, respectively. Down two, a two sends you to overtime and a three wins, so the model favors the three by 8.0 points. Down three, only a three can tie the game. It has a 16.7-point edge.</p>
+  <p>Up one with 16 seconds left, the model favors a two by 3.4 percentage points if you have to take a shot. The other option of course being holding the ball and forcing the defense to foul.</p>
+
+  <h2 id="rational-actors">Rational Actors</h2>
+  <p>Okay, so now that we have identified what the optimal behavior at each time and score looks like, are teams actually behaving rationally? Well, sort of.</p>
+</section>
+
+<figure class="wide fig" id="shot-mix">
+  <h3 data-k="title">Down three in the last 51 seconds</h3>
+  <div class="controls">
+    <label>Score <select id="mix-margin"></select></label>
+    <label>From <input type="range" id="mix-from" min="0" max="180" value="51"> <output></output></label>
+    <label>To <input type="range" id="mix-to" min="0" max="180" value="0"> <output></output></label>
+  </div>
+  <div class="chart"></div>
+  <figcaption data-k="caption">2,272 NBA shots, 2016–2026.</figcaption>
+</figure>
+
+<figure class="wide fig" id="zones">
+  <h3>What teams actually shoot</h3>
+  <p class="sub">Teams took a three 34% of the time when the model favored a two. When it favored a three, they took a two 50% of the time.</p>
+  <div class="chart"></div>
+  <figcaption>Bold segment: the shot the model advises against. Dashed tick: share of threes at the same margin in the last 3 minutes outside the window. Click a row to load it in the chart above.</figcaption>
+  <details><summary>Show as a table</summary><table><thead><tr><th scope="col">Score</th><th scope="col">Model says</th><th scope="col">Window</th><th scope="col">Shots</th><th scope="col">Threes</th><th scope="col">Threes elsewhere</th></tr></thead><tbody></tbody></table></details>
+</figure>
+
+<section class="col">
+  <p>The full chart breaks out how teams shot by score margin and time left where the model had a preference compared to their usual shot diets at the same score margin. Teams took a three on roughly 34% of shots where the model favored a two. Where it favored a three, teams took a two on about 50% of shots. Down five or six, they still took more twos than threes in the windows where the model favored a three.</p>
+
+  <h2 id="choose-your-own-adventure">Choose Your Own Adventure</h2>
+  <p>Now that we’ve gone through the entire analysis, let's try to put this theory to the test. Use the embedded simulation engine below to make a choice at the given time and score and see if you can pull off the win. After the sim plays out, you can see if you made the optimal choice and how lucky (or unlucky) your particular path was. Good luck!</p>
+</section>
+<figure class="wide embed">
+  <iframe id="make-the-call-game" src="make-the-call/" title="Make the Call: 2 or 3?" loading="lazy"></iframe>
+  <noscript><p>Enable JavaScript to play.</p></noscript>
+</figure>
+
+<section class="col">
+  <h2 id="conclusion">Conclusions, Caveats, and Future Direction</h2>
+  <p>Throughout this project we’ve found strong evidence that there are spots where taking a two is clearly preferable to a three, and vice versa. To generalize, trailing teams should shoot more threes (unless down 1) while leading teams should be shooting more twos. These results are compelling, but there are also clear areas for further work.</p>
+  <p>First, this system assumes league average shooting and equal strength between teams when making recommendations. This obviously does not hold up in real games; some teams are clearly better than others both overall and at shooting the ball. Next, this system has no context for what is happening defensively. Are they running shooters off the line? Packing the paint? There's a reasonably compelling argument to be made that teams are already choosing the optimal shot by reacting against the defense.</p>
+  <p>Finally, the most interesting space for future work is in choices beyond just shooting the ball. In the up 1 with 16s left segment from earlier we noted that while a two is preferred, logically we understand that just holding the ball and forcing the defense to foul is the better choice. For future exploration of this topic, we should use the same methods to include other actions such as holding the ball or intentionally fouling to get an even better picture of optimal behavior.</p>
+</section>
+</main>
+
+<footer>
+  Originally published at <a href="https://thesidequest.com/posts/you-dont-need-a-three-here/">The Side Quest</a>. Code and data: <a href="https://github.com/cballard18/NBA-Shot-Optimization">GitHub</a>.
+</footer>
+
+<script src="make-the-call/court.js"></script>
+<script src="assets/charts.js"></script>
+</body>
+</html>

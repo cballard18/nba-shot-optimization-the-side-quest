@@ -1,0 +1,553 @@
+<!doctype html>
+<!--
+  Make the Call: the article's "test the theory" game. Data: spots/ (from interactive_sims.R).
+
+  Host this whole folder (index.html + spots/) as static files, e.g. at https://cballard18.github.io/NBA-Shot-Optimization/make-the-call/.
+  It must be served over http(s); opening the file directly won't load the data.
+
+  Embed on your site (the iframe resizes itself to fit each stage of the game):
+
+    <iframe id="make-the-call" src="https://cballard18.github.io/NBA-Shot-Optimization/make-the-call/" title="Make the Call: 2 or 3?"
+      style="width:100%;max-width:720px;height:640px;border:0;display:block;margin:0 auto" loading="lazy"></iframe>
+    <script>
+      addEventListener('message', e => {
+        if (e.data && e.data.type === 'make-the-call:height')
+          document.getElementById('make-the-call').style.height = e.data.height + 'px';
+      });
+    </script>
+
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<title>Make the Call: 2 or 3?</title>
+<script>if (window.parent !== window) document.documentElement.classList.add('embedded');</script>
+<meta name="description" content="A random late-game spot. Shoot a 2 or a 3, watch the game play out to the buzzer, and see if you made the right call.">
+<style>
+  :root {
+    --surface: #ffffff;
+    --panel: #f6f6f4;
+    --ink: #1f1f1f;
+    --ink-2: #4a4a4a;
+    --muted: #6e6e6e;
+    --hair: #e4e4e0;
+    --two: #ff7f0e;
+    --three: #1f77b4;
+    --win: #2e7d32;
+    --loss: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  ::selection { background: rgba(31, 119, 180, .18); }
+  button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  button:active:not([disabled]) { transform: translateY(1px); }
+  html, body { margin: 0; background: var(--surface); color: var(--ink);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .game { max-width: 720px; margin: 0 auto; padding: 18px 16px 22px; }
+  /* inside an iframe: fill the frame so the game lines up with the host page's text */
+  .embedded .game { max-width: none; padding-left: 0; padding-right: 0; padding-bottom: 2px; }
+
+  /* scoreboard: team markers match the court (ink disc = you, ringed white disc = opponent) */
+  .board { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 6px 12px;
+    background: var(--surface); border: 1px solid var(--hair); border-radius: 14px; padding: 14px 18px 12px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 6px 18px rgba(0,0,0,.04); }
+  .team { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .team.opp { align-items: flex-end; text-align: right; }
+  .team .name { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--ink-2); font-weight: 700; min-height: 22px; }
+  .mark { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .you .mark { background: var(--ink); }
+  .opp .mark { background: #fff; box-shadow: inset 0 0 0 1.6px var(--ink); }
+  .poss { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; letter-spacing: .08em; font-weight: 800;
+    color: #7a4f12; background: #fbecd2; border-radius: 999px; padding: 2px 8px 2px 4px;
+    opacity: 0; transform: scale(.85); transition: opacity .2s, transform .2s; }
+  .poss::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #e9a53c; box-shadow: inset 0 0 0 1px #7a4f12; }
+  .team.has-ball .poss { opacity: 1; transform: none; }
+  .team:not(.has-ball) .ball-sr { display: none; }
+  .team .pts { font-size: 46px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1; }
+  .team .pts.bump { animation: bump .5s ease-out; }
+  @keyframes bump { 0% { transform: translateY(0); } 30% { transform: translateY(-4px); color: #b8770e; } 100% { transform: none; } }
+  .clock { text-align: center; padding-bottom: 2px; }
+  .clock .per { font-size: 11px; color: var(--muted); font-weight: 700; letter-spacing: .1em; margin-bottom: 4px; }
+  .clock .time { display: inline-block; min-width: 92px; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1;
+    color: #fff; background: var(--ink); border-radius: 8px; padding: 7px 12px 6px; transition: background .3s; }
+  .clock.late .time { background: var(--loss); }
+  .wpbar { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 10px;
+    margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--hair); font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .wpbar .lab { grid-column: 2; grid-row: 1; justify-self: center; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .wpbar #wpb-you { grid-column: 1; grid-row: 1; } .wpbar #wpb-opp { grid-column: 3; grid-row: 1; color: var(--ink-2); }
+  .wp-track { grid-column: 1 / -1; display: flex; gap: 2px; height: 8px; }
+  .wp-track i { display: block; height: 100%; border-radius: 4px; transition: flex-basis .45s ease-out; }
+  .wp-track .y { background: var(--ink); flex: 0 0 50%; }
+  .wp-track .o { background: #fff; box-shadow: inset 0 0 0 1.4px var(--ink); flex: 1 1 auto; }
+  .court-view { margin-top: 12px; }
+  .situation { text-align: center; margin: 14px 0 10px; font-size: 16px; }
+  .choices + .court-view { margin-top: 12px; }
+  .situation b { font-weight: 700; }
+
+  /* choice */
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .choices button { font: inherit; font-size: 17px; font-weight: 700; color: var(--ink); background: var(--surface);
+    border: 1px solid var(--hair); border-radius: 10px; padding: 14px 10px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 10px; transition: background .15s; }
+  .choices button:hover:not([disabled]) { border-color: var(--c); background: color-mix(in srgb, var(--c) 7%, #fff); }
+  #pick-2 { --c: var(--two); } #pick-3 { --c: var(--three); }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+  .choices button[disabled] { cursor: default; opacity: .45; }
+  .choices button.picked { opacity: 1; border-color: var(--c); background: color-mix(in srgb, var(--c) 10%, #fff); box-shadow: inset 0 0 0 1px var(--c); }
+
+  /* play-by-play + chart */
+  .live { display: none; margin-top: 14px; }
+  .live.on { display: block; }
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; height: 120px; overflow: visible; }
+  .tip { position: absolute; pointer-events: none; background: var(--ink); color: #fff; font-size: 12px; border-radius: 6px;
+    padding: 5px 8px; white-space: nowrap; transform: translate(-50%, -115%); display: none; }
+  .log { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto;
+    border-top: 1px solid var(--hair); scrollbar-width: thin; scrollbar-color: #cfcfca transparent; }
+  .log li { display: grid; grid-template-columns: 82px 1fr auto; gap: 10px; padding: 7px 2px; border-bottom: 1px solid var(--hair);
+    font-size: 14px; animation: fade .25s ease-out; }
+  .log .t { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+  .log .sc { color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: 13px; }
+  .log li.you .what { font-weight: 600; }
+  .log .what::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: 1px;
+    background: #fff; box-shadow: inset 0 0 0 1.4px var(--ink); }
+  .log li.you .what::before { background: var(--ink); box-shadow: none; }
+  @keyframes fade { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+
+  /* reveal */
+  .reveal { display: none; margin-top: 16px; }
+  .reveal.on { display: block; animation: fade .3s ease-out; }
+  .result { font-size: 22px; font-weight: 800; margin: 0 0 10px; display: flex; align-items: center; gap: 10px; }
+  .badge { font-size: 12px; font-weight: 700; color: #fff; border-radius: 999px; padding: 3px 10px; letter-spacing: .04em; }
+  .badge.win { background: var(--win); } .badge.loss { background: var(--loss); }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .wp-card { grid-column: 1 / -1; }
+  .wp-card .chart { margin-top: 8px; }
+  @media (min-width: 760px) { .cards { grid-template-columns: repeat(3, 1fr); } .wp-card { grid-column: auto; } }
+  .card { background: var(--panel); border-radius: 10px; padding: 12px 14px; }
+  .card .big { font-size: 17px; font-weight: 700; margin: 0 0 6px; color: var(--ink); }
+  .card p { margin: 0 0 6px; font-size: 14px; color: var(--ink-2); }
+  .meter { margin-top: 30px; }
+  .meter-track { position: relative; height: 16px; }
+  .meter-axis { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: #cfcfca; }
+  .meter-band { position: absolute; top: -4px; bottom: -4px; background: #e6e6e1; border-radius: 3px; }
+  .meter-zero { position: absolute; top: -6px; bottom: -6px; width: 1px; background: var(--muted); }
+  .meter-fill { position: absolute; top: 2px; bottom: 2px; }
+  .meter-fill.right { border-radius: 0 4px 4px 0; }
+  .meter-fill.left { border-radius: 4px 0 0 4px; }
+  .meter-val { position: absolute; bottom: 100%; margin-bottom: 6px; font-size: 13px; font-weight: 700; white-space: nowrap;
+    font-variant-numeric: tabular-nums; transform: translateX(-50%); }
+  .meter-ends { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+  .meter-ends span { display: inline-flex; align-items: center; gap: 5px; }
+  .meter-note { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+  .luck-track { position: relative; height: 8px; border-radius: 4px; margin: 16px 0 6px; background: var(--hair); }
+  .luck-track::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--muted); }
+  .luck-dot { position: absolute; top: 50%; z-index: 1; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--surface);
+    transform: translate(-50%, -50%); box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
+  .luck-ends { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); }
+  .actions { display: flex; gap: 10px; margin-top: 14px; }
+  .actions button { font: inherit; font-weight: 700; border-radius: 10px; padding: 11px 16px; cursor: pointer;
+    border: 1px solid transparent; transition: background .15s; }
+  .actions .again { background: var(--ink); color: #fff; }
+  .actions .again:hover { background: #000; }
+  .actions .skip { background: var(--surface); color: var(--ink); border-color: var(--hair); font-weight: 600; }
+  .actions .skip:hover { background: var(--panel); }
+  .foot { color: var(--muted); font-size: 12px; margin-top: 14px; }
+  .err { color: var(--loss); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .result .ot { font-size: 15px; font-weight: 600; color: var(--muted); }
+  .foot b { color: var(--ink-2); font-weight: 600; }
+  .retry { font: inherit; font-weight: 600; color: var(--ink); background: none; border: 0; padding: 0 2px; margin-left: 6px;
+    text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  @media (max-width: 520px) {
+    .cards { grid-template-columns: 1fr; }
+    .board { padding: 12px 12px 10px; column-gap: 8px; }
+    .team .pts { font-size: 36px; }
+    .clock .time { font-size: 21px; min-width: 74px; padding: 6px 8px 5px; }
+    .poss { font-size: 0; gap: 0; padding: 2px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main class="game" id="game">
+
+  <div class="board">
+    <div class="team you has-ball" id="you"><span class="name"><i class="mark"></i>You<span class="poss" aria-hidden="true">Ball</span><span class="sr-only ball-sr">(has the ball)</span></span><span class="pts" id="you-pts">–</span></div>
+    <div class="clock" id="clockbox"><div class="per" id="per">Q4</div><div class="time" id="clock">–:––</div></div>
+    <div class="team opp" id="opp"><span class="name"><span class="poss" aria-hidden="true">Ball</span><span class="sr-only ball-sr">(has the ball)</span>Opponent<i class="mark"></i></span><span class="pts" id="opp-pts">–</span></div>
+    <div class="wpbar" aria-label="Win probability"><span id="wpb-you">–</span><span class="lab">Win probability</span><span id="wpb-opp">–</span>
+      <div class="wp-track" aria-hidden="true"><i class="y" id="wpb-fill"></i><i class="o"></i></div></div>
+  </div>
+  <div class="situation" id="situation">Setting up a game…</div>
+
+  <div class="choices">
+    <button id="pick-2" disabled><span class="swatch" style="background:var(--two)"></span>Shoot a 2</button>
+    <button id="pick-3" disabled><span class="swatch" style="background:var(--three)"></span>Shoot a 3</button>
+  </div>
+  <svg id="court" class="court-view" role="img" aria-label="Court view: an illustration of each simulated play"></svg>
+
+  <section class="live" id="live">
+    <ol class="log" id="log" aria-label="Play-by-play" aria-live="polite"></ol>
+    <div class="actions" id="skip-row"><button class="skip" id="skip">Skip to the end</button></div>
+  </section>
+
+  <section class="reveal" id="reveal">
+    <p class="result" id="result" role="status"></p>
+    <div class="cards">
+      <div class="card">
+        <h2 class="big" id="call-big"></h2>
+        <p id="call-text"></p>
+        <div class="meter" id="meter"></div>
+      </div>
+      <div class="card">
+        <h2 class="big" id="luck-big"></h2>
+        <p id="luck-text"></p>
+        <div class="luck-track"><span class="luck-dot" id="luck-dot"></span></div>
+        <div class="luck-ends"><span>Unluckiest</span><span>Typical</span><span>Luckiest</span></div>
+      </div>
+      <div class="card wp-card">
+        <h2 class="big">Your win probability</h2>
+        <p id="wp-text"></p>
+        <div class="chart" id="chart"><svg id="svg" role="img" aria-label="Your win probability after each play"></svg><div class="tip" id="tip"></div></div>
+      </div>
+    </div>
+    <div class="actions"><button class="again" id="again">Play another</button></div>
+  </section>
+
+  <p class="foot"><b>How it works.</b> Every game is simulated with nbasim, built from 2016–2026 NBA play-by-play. Both teams shoot at league average, there’s no home court, and your possession starts after a defensive rebound. The model calls a shot only when it adds at least 1% to your win probability and 18 of its 20 models agree.</p>
+</main>
+
+<script src="court.js"></script>
+<script>
+(() => {
+  const RIGHT_CALL_SHARE = 0.85;   // draws from spots where the model has a clear call
+  const WINDOW = 30;               // seconds per time window in the draw
+  const ANIM_MS = 900;             // court animation for each play
+  const GAP_MS = 190;              // pause after each play
+  const BASE = 100;                // opponent's displayed score at the start
+  const COL = { two: getVar('--two'), three: getVar('--three') };
+  const court = Court.mount(document.getElementById('court'));
+
+  const $ = id => document.getElementById(id);
+  let index = null, spot = null, wp0 = null, run = null, choice = null, timer = null, shown = 0, last = null;
+
+  function getVar(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  const pct = (x, d = 0) => (100 * x).toFixed(d) + '%';
+  // chances in sentences: "under 1%" rather than a misleading 0%
+  const chance = x => x > 0 && x < 0.005 ? 'under 1%' : x < 1 && x > 0.995 ? 'over 99%' : pct(x);
+  const situationText = m => m === 0 ? 'It’s tied' : m > 0 ? `You’re up ${m}` : `You’re down ${-m}`;
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const uniq = a => [...new Set(a)];
+  const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const perText = p => p === 4 ? 'Q4' : p === 5 ? 'OT' : `${p - 4}OT`;
+  const toSecs = c => { const [m, s] = c.split(':').map(Number); return m * 60 + s; };
+  // game clock as the broadcast shows it: 1:08 over a minute, 33.1 under one
+  const clk = secs => secs >= 60 ? mmss(Math.floor(secs)) : secs.toFixed(1);
+
+  // tell a parent page (iframe embed) how tall we are
+  const postHeight = () => parent !== window &&
+    parent.postMessage({ type: 'make-the-call:height', height: Math.ceil(document.body.getBoundingClientRect().height) }, '*');
+  new ResizeObserver(postHeight).observe(document.body);
+
+  // ---- the draw: 85% clear-call spots, 15% no-difference spots. within each, a margin first
+  // (evenly), then a 30-second window, then a spot, so no time or score dominates
+  function drawSpot() {
+    const rows = index.m.map((m, i) => ({ m, t: index.t[i], rec: index.rec[i], wp0: index.wp0?.[i] }));
+    const clear = Math.random() < RIGHT_CALL_SHARE;
+    let pool = rows.filter(r => clear ? r.rec !== 'neutral' : r.rec === 'neutral');
+    for (let tries = 0; tries < 10; tries++) {
+      const m = pick(uniq(pool.map(r => r.m)));
+      const atM = pool.filter(r => r.m === m);
+      const w = pick(uniq(atM.map(r => Math.floor((r.t - 1) / WINDOW))));
+      const s = pick(atM.filter(r => Math.floor((r.t - 1) / WINDOW) === w));
+      if (!last || s.m !== last.m || Math.abs(s.t - last.t) > 10) return (last = s);
+    }
+    return (last = pick(pool));
+  }
+
+  // ?spot=m2_t40 opens on that spot (up 2, 40s left); later spots are drawn as usual.
+  // &lock keeps every game on that spot ("Play another" replays it with a new simulated game).
+  // &edge=-0.0195 replaces that spot's eWP edge (3 minus 2), so an embed can match a number its page
+  // quotes from a separate run of the same simulation (the article's +1.9 table vs the grid's 2.1)
+  const params = new URLSearchParams(location.search);
+  let fixed = /^m(-?\d+)_t(\d+)$/.exec(params.get('spot') || '');
+  const locked = params.has('lock');
+  const fixedEdge = params.has('edge') && Number.isFinite(+params.get('edge')) ? +params.get('edge') : null;
+  function fixedSpot() {
+    if (!fixed) return null;
+    const m = +fixed[1], t = +fixed[2];
+    if (!locked) fixed = null;
+    const i = index.m.findIndex((v, j) => v === m && index.t[j] === t);
+    return i < 0 ? null : (last = { m, t, rec: index.rec[i], wp0: index.wp0?.[i], edge: fixedEdge });
+  }
+
+  async function newSpot() {
+    const keepFocus = $('game').contains(document.activeElement);
+    clearTimeout(timer);
+    run = null;
+    court.setup(1);
+    $('live').classList.remove('on'); $('reveal').classList.remove('on');
+    $('log').innerHTML = ''; $('svg').innerHTML = '';
+    $('you-pts').textContent = '–'; $('opp-pts').textContent = '–';  // a new game, not a score change
+    ['pick-2', 'pick-3'].forEach(id => { $(id).disabled = true; $(id).classList.remove('picked'); });
+    $('situation').textContent = 'Setting up a game…';
+    try {
+      if (!index) index = await (await fetch('spots/index.json')).json();
+      const s = fixedSpot() || drawSpot();
+      wp0 = s.wp0 ?? null;
+      spot = await (await fetch(`spots/m${s.m}_t${s.t}.json`)).json();
+      if (s.edge != null) spot.edge = s.edge;
+    } catch (e) {
+      $('situation').innerHTML = '<span class="err">Couldn’t load this game. Check your connection, then</span><button class="retry" id="retry">try again</button>';
+      $('retry').onclick = newSpot;
+      return;
+    }
+    setBoard(BASE + spot.m, BASE, 4, spot.t, 1, wp0);
+    $('situation').innerHTML = `<b>${situationText(spot.m)}</b> with <b>${mmss(spot.t)}</b> left, and it’s your ball. 2 or 3?`;
+    ['pick-2', 'pick-3'].forEach(id => $(id).disabled = false);
+    if (keepFocus) $('pick-2').focus({ preventScroll: true });
+    postHeight();
+  }
+
+  // secs: seconds left in the period. wp: your win probability (null hides it)
+  function setBoard(you, opp, per, secs, off, wp) {
+    for (const [id, v] of [['you-pts', you], ['opp-pts', opp]]) {
+      const el = $(id), changed = el.textContent !== '–' && el.textContent !== String(v);
+      el.textContent = v;
+      if (changed) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+    }
+    $('per').textContent = perText(per); $('clock').textContent = clk(secs);
+    $('clockbox').classList.toggle('late', secs < 10);
+    $('you').classList.toggle('has-ball', off === 1); $('opp').classList.toggle('has-ball', off === 2);
+    const has = wp != null;
+    $('wpb-you').textContent = has ? `You ${pctSmall(wp)}` : '–';
+    $('wpb-opp').textContent = has ? `${pctSmall(1 - wp)} Opp.` : '–';
+    $('wpb-fill').style.flexBasis = has ? `calc(${(100 * wp).toFixed(1)}% - 1px)` : '50%';
+  }
+  // whole percents, without showing a game that isn't over as 0% or 100%
+  const pctSmall = p => p > 0 && p < .005 ? '<1%' : p < 1 && p > .995 ? '>99%' : pct(p);
+
+  // ---- play-by-play text. two names only: "You" and "Opponent"
+  function describe(ev, i) {
+    const you = ev.o[i] === 1, who = you ? 'You' : 'Opponent', other = you ? 'Opponent' : 'You';
+    const v = (y, o) => you ? y : o;          // verb for "You" / for "Opponent"
+    const e = ev.e[i], fta = ev.fta[i], ftm = ev.ftm[i], r = ev.r[i];
+    const reb = r === 'o' ? ` ${who} ${v('get', 'gets')} the offensive rebound.`
+      : r === 'd' ? ` ${other} ${you ? 'rebounds' : 'rebound'}.` : '';
+    // whole free-throw trip: "makes both", "misses all three", "makes 1 of 2"
+    const fts = () => {
+      const all = fta === 1 ? 'the' : fta === 2 ? 'both' : 'all three';
+      if (ftm === fta) return `${v('make', 'makes')} ${all} free throw${fta > 1 ? 's' : ''}`;
+      if (ftm === 0) return `${v('miss', 'misses')} ${all} free throw${fta > 1 ? 's' : ''}`;
+      return `${v('make', 'makes')} ${ftm} of ${fta} free throws`;
+    };
+    if (e === 'end_period') {
+      if (i < ev.e.length - 1) return ev.p[i] === 4 ? `End of regulation, tied ${BASE + ev.s1[i]}–${BASE + ev.s2[i]}. Overtime.`
+        : `End of overtime, still tied ${BASE + ev.s1[i]}–${BASE + ev.s2[i]}. Another overtime.`;
+      return 'Final buzzer.';
+    }
+    let s;
+    if (e.endsWith('_make')) s = `${who} ${v('hit', 'hits')} a ${e[2]}.`;
+    else if (e.endsWith('_miss')) s = `${who} ${v('miss', 'misses')} a ${e[2]}.${reb}`;
+    else if (e.endsWith('_and1')) s = `${who} ${v('hit', 'hits')} a ${e[2]} and ${v('get', 'gets')} fouled, then ${fts()}.${reb}`;
+    else if (e.startsWith('foul_shoot')) s = `${who} ${v('are', 'is')} fouled on a ${e.slice(-1)} and ${fts()}.${reb}`;
+    else if (e === 'foul_nonshoot') s = fta ? `${other} ${you ? 'fouls' : 'foul'}. ${who} ${fts()}.${reb}` : `${other} ${you ? 'fouls' : 'foul'}. ${who} ${v('keep', 'keeps')} the ball.`;
+    else if (e === 'turnover') s = `${who} ${v('turn', 'turns')} it over.`;
+    else s = e.replace(/_/g, ' ');
+    return (ev.to[i] ? `${who} ${v('call', 'calls')} timeout. ` : '') + s;
+  }
+
+  // ---- win probability line (one series: no legend, the label above names it)
+  const H = 120, PAD = { l: 34, r: 8, t: 8, b: 20 };
+  function elapsed(ev, i) {
+    const left = toSecs(ev.c[i]), per = ev.p[i];
+    return per === 4 ? spot.t - left : spot.t + (per - 5) * 300 + (300 - left);
+  }
+  function drawChart(upto) {
+    const ev = run.ev, svg = $('svg'), W = svg.clientWidth || 600;
+    // the x axis ends at 0:00 of the period being played, so a coming overtime isn't spoiled
+    const curPer = ev.p[upto], total = spot.t + (curPer - 4) * 300 || 1;
+    const x = s => PAD.l + (W - PAD.l - PAD.r) * s / total;
+    const y = p => PAD.t + (H - PAD.t - PAD.b) * (1 - p);
+    const pts = wp0 == null ? [] : [[x(0), y(wp0), -1]];
+    for (let i = 0; i <= upto; i++) pts.push([x(elapsed(ev, i)), y(ev.wp[i]), i]);
+    const col = COL[choice];
+    let h = '';
+    [0, .5, 1].forEach(p => {
+      h += `<line x1="${PAD.l}" x2="${W - PAD.r}" y1="${y(p)}" y2="${y(p)}" stroke="var(--hair)" stroke-width="1"/>`;
+      h += `<text x="${PAD.l - 6}" y="${y(p) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${p * 100}%</text>`;
+    });
+    // overtime boundaries, once reached
+    for (let p = 5; p <= curPer; p++) {
+      const xs = x(spot.t + (p - 5) * 300);
+      h += `<line x1="${xs}" x2="${xs}" y1="${PAD.t}" y2="${H - PAD.b}" stroke="var(--hair)" stroke-width="1"/>`;
+      h += `<text x="${xs + 4}" y="${H - 6}" font-size="11" fill="var(--muted)">${perText(p)}</text>`;
+    }
+    h += `<text x="${PAD.l}" y="${H - 6}" font-size="11" fill="var(--muted)">${mmss(spot.t)} left</text>`;
+    h += `<text x="${W - PAD.r}" y="${H - 6}" text-anchor="end" font-size="11" fill="var(--muted)">0:00</text>`;
+    if (pts.length) {
+      const d = pts.map((p, k) => `${k ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('');
+      const area = `${d}L${pts.at(-1)[0].toFixed(1)},${y(0)}L${pts[0][0].toFixed(1)},${y(0)}Z`;
+      h += `<path d="${area}" fill="${col}" opacity=".1"/>`;
+      h += `<path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      // end of your first possession
+      const pe = possEnd(ev);
+      if (pe <= upto) h += `<circle cx="${x(elapsed(ev, pe))}" cy="${y(ev.wp[pe])}" r="4.5" fill="${col}" stroke="var(--surface)" stroke-width="2"/>`;
+      const lp = pts.at(-1);
+      h += `<circle cx="${lp[0]}" cy="${lp[1]}" r="4" fill="${col}" stroke="var(--surface)" stroke-width="2"/>`;
+      h += `<line id="xh" x1="0" x2="0" y1="${PAD.t}" y2="${H - PAD.b}" stroke="var(--muted)" stroke-width="1" visibility="hidden"/>`;
+      h += `<rect x="${PAD.l}" y="0" width="${W - PAD.l - PAD.r}" height="${H}" fill="transparent" id="hit"/>`;
+    }
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.innerHTML = h;
+    // crosshair + tooltip
+    const hit = $('hit'); if (!hit) return;
+    hit.onmousemove = e => {
+      const bx = svg.getBoundingClientRect(), mx = (e.clientX - bx.left) * W / bx.width;
+      const near = pts.reduce((a, p) => Math.abs(p[0] - mx) < Math.abs(a[0] - mx) ? p : a);
+      const xh = $('xh'); xh.setAttribute('x1', near[0]); xh.setAttribute('x2', near[0]); xh.setAttribute('visibility', 'visible');
+      const tip = $('tip'); tip.style.display = 'block';
+      tip.style.left = (near[0] * bx.width / W) + 'px'; tip.style.top = (near[1] * bx.height / H) + 'px';
+      const k = near[2];
+      tip.textContent = k < 0 ? `Before your shot · ${pct(wp0)}` : `${perText(ev.p[k])} ${clk(toSecs(ev.c[k]))} · ${pct(ev.wp[k])}`;
+    };
+    hit.onmouseleave = () => { $('tip').style.display = 'none'; $('xh')?.setAttribute('visibility', 'hidden'); };
+  }
+  // last play of your first possession (before the opponent has the ball)
+  function possEnd(ev) { const k = ev.o.findIndex(o => o !== 1); return k === -1 ? ev.o.length - 1 : k - 1; }
+
+  // ---- play it out
+  function choose(c) {
+    choice = c;
+    $(c === 'two' ? 'pick-2' : 'pick-3').classList.add('picked');
+    ['pick-2', 'pick-3'].forEach(id => $(id).disabled = true);
+    run = pick(spot[c].runs);
+    shown = 0;
+    $('live').classList.add('on'); $('skip-row').style.display = '';
+    $('situation').innerHTML = `<b>${situationText(spot.m)}</b> with <b>${mmss(spot.t)}</b> left. You shoot a <b>${c === 'two' ? '2' : '3'}</b>…`;
+    $('skip').focus({ preventScroll: true });
+    step();
+  }
+  function addRow(i) {
+    const ev = run.ev, li = document.createElement('li');
+    if (ev.o[i] === 1) li.className = 'you';
+    li.innerHTML = `<span class="t">${perText(ev.p[i])} ${clk(toSecs(ev.c[i]))}</span><span class="what"></span><span class="sc">${BASE + ev.s1[i]}–${BASE + ev.s2[i]}</span>`;
+    li.querySelector('.what').textContent = describe(ev, i);
+    $('log').prepend(li);
+  }
+  // the board, the log and the chart catch up once the court has played the event out
+  function show(i) {
+    const ev = run.ev;
+    addRow(i);
+    const nextOff = i + 1 < ev.o.length ? ev.o[i + 1] : 0;
+    // at the buzzer the game is decided
+    const wp = i === ev.e.length - 1 ? run.won : ev.wp[i];
+    setBoard(BASE + ev.s1[i], BASE + ev.s2[i], ev.p[i], toSecs(ev.c[i]), nextOff, wp);
+  }
+  // the court sets the pace: the next play starts when this one has finished animating
+  function step() {
+    const i = shown;
+    court.play(run.ev, i, ANIM_MS, () => {
+      show(i);
+      shown++;
+      if (shown < run.ev.e.length) timer = setTimeout(step, GAP_MS);
+      else finish();
+    });
+  }
+  function skip() {
+    clearTimeout(timer);
+    court.stop();
+    const n = run.ev.e.length;
+    while (shown < n) show(shown++);
+    court.play(run.ev, n - 1, 0);
+    finish();
+  }
+
+  // ---- the reveal
+  function finish() {
+    $('skip-row').style.display = 'none';
+    const won = run.won === 1, mine = spot[choice];
+    const shotName = c => c === 'two' ? 'a 2' : 'a 3';
+    const cap = t => t[0].toUpperCase() + t.slice(1);
+    const ev = run.ev, n = ev.e.length - 1, ots = ev.p[n] - 4;
+    const otText = ['', 'in overtime', 'in double overtime', 'in triple overtime'][ots] ?? `in ${ots} overtimes`;
+    $('result').innerHTML = `<span class="badge ${won ? 'win' : 'loss'}">${won ? 'WIN' : 'LOSS'}</span>` +
+      `Final: ${BASE + ev.s1[n]}–${BASE + ev.s2[n]}${otText ? ` <span class="ot">${otText}</span>` : ''}`;
+
+    // the call
+    const edgeAbs = 100 * Math.abs(spot.edge);
+    const edgePts = edgeAbs < 1 && edgeAbs.toFixed(1) === '1.0' ? '0.9' : edgeAbs.toFixed(1);
+    const agree = Math.round(20 * spot.agree);
+    const best = spot.rec === '3' ? 'three' : spot.rec === '2' ? 'two' : null;
+    const callText = b => `${cap(shotName(b))} adds ${edgePts}% more win probability than ${shotName(b === 'two' ? 'three' : 'two')} here. ` +
+      (agree === 20 ? 'All 20 models agree.' : `${agree} of the 20 models agree.`);
+    if (!best) {
+      $('call-big').textContent = 'Too close to call';
+      const lead = spot.edge >= 0 ? 'a 3' : 'a 2', lag = spot.edge >= 0 ? 'a 2' : 'a 3';
+      $('call-text').textContent = edgeAbs < 1
+        ? `${cap(lead)} adds only ${edgePts}% more win probability than ${lag} here. The model needs at least 1% to make a call, so either shot is fine.`
+        : `${cap(lead)} adds ${edgePts}% more win probability than ${lag} here, but only ${agree} of the 20 models agree. The model needs 18 to make a call, so either shot is fine.`;
+    } else if (best === choice) {
+      $('call-big').textContent = `Right call: ${shotName(best)}`;
+      $('call-text').textContent = callText(best);
+    } else {
+      $('call-big').textContent = `Better call: ${shotName(best)}`;
+      $('call-text').textContent = `You took ${shotName(choice)}. ${callText(best)}`;
+    }
+    // the model's edge on one scale: left = a 2 is better, right = a 3 is better; shaded = under the
+    // 1-point bar. (win % at the buzzer from 2,000 games is too noisy to compare the two shots.)
+    const e = 100 * spot.edge, lim = Math.max(3, Math.ceil(Math.abs(e)) + 1);
+    const at = v => 50 + 50 * v / lim;           // points -> % across the track
+    const side = e >= 0 ? 'right' : 'left', fillCol = !best ? '#9a9a95' : COL[best];
+    const lo = Math.min(at(0), at(e)), hi = Math.max(at(0), at(e));
+    $('meter').innerHTML = `
+      <div class="meter-track">
+        <span class="meter-axis"></span>
+        <span class="meter-band" style="left:${at(-1)}%;width:${at(1) - at(-1)}%"></span>
+        <span class="meter-fill ${side}" style="left:${lo}%;width:${hi - lo}%;background:${fillCol}"></span>
+        <span class="meter-zero" style="left:${at(0)}%"></span>
+        <span class="meter-val" style="left:${Math.min(88, Math.max(12, at(e)))}%">${e >= 0 ? 'A 3' : 'A 2'}, +${edgePts}%</span>
+      </div>
+      <div class="meter-ends"><span><span class="swatch" style="background:var(--two)"></span>2 is better</span>
+        <span>3 is better<span class="swatch" style="background:var(--three)"></span></span></div>
+      <p class="meter-note">Win probability the better shot adds, measured when your possession ends. Gray zone: under 1%, too close to call.</p>`;
+
+    // the luck: where your first possession landed among all runs of your choice
+    const p = run.pct;
+    $('luck-big').textContent = p >= 80 ? 'Lucky possession' : p <= 20 ? 'Unlucky possession' : 'Typical possession';
+    const shots = choice === 'two' ? '2s' : '3s';
+    $('luck-text').textContent = `After your possession, your win probability was ${chance(run.pwp)}. ` +
+      `The average ${choice === 'two' ? '2' : '3'} from here leaves you at ${chance(mine.pwp)}, so yours went ` +
+      (p >= 50 ? `better than ${p}%` : `worse than ${100 - p}%`) + ` of simulated ${shots}.` +
+      (won && mine.win < 0.5 ? ` You still won, which ${shotName(choice)} from here does in ${chance(mine.win)} of games.` : '');
+    const dot = $('luck-dot'); dot.style.left = `${Math.min(97, Math.max(3, p))}%`; dot.style.background = COL[choice];
+    court.final(won);
+    $('reveal').classList.add('on');
+    // the whole game's win probability, drawn once the card is visible (it sizes to the card)
+    $('wp-text').textContent = (wp0 == null ? '' : `${cap(chance(wp0))} before your shot, `) + `${chance(run.pwp)} once your possession ended.`;
+    drawChart(n);
+    $('again').focus({ preventScroll: true });
+    $('situation').innerHTML = `<b>${situationText(spot.m)}</b> with <b>${mmss(spot.t)}</b> left. You shot ${shotName(choice)}.`;
+    postHeight();
+  }
+
+  $('pick-2').onclick = () => choose('two');
+  $('pick-3').onclick = () => choose('three');
+  // hovering a choice lights up that shot's zone on your end of the court
+  for (const [id, shot] of [['pick-2', 'two'], ['pick-3', 'three']]) {
+    const b = $(id), on = () => { if (!run) court.preview(shot); }, off = () => { if (!run) court.preview(''); };
+    b.addEventListener('pointerenter', on); b.addEventListener('focus', on);
+    b.addEventListener('pointerleave', off); b.addEventListener('blur', off);
+  }
+  $('skip').onclick = skip;
+  $('again').onclick = newSpot;
+  if (locked) $('again').textContent = 'Play it again';
+  addEventListener('resize', () => { if (run && $('reveal').classList.contains('on')) drawChart(run.ev.e.length - 1); });
+  newSpot();
+})();
+</script>
+</body>
+</html>

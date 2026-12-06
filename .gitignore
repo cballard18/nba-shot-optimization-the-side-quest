@@ -5,3 +5,6 @@
 
 # data (rebuild with 01_data.R / 03_ewp.R)
 data/*.parquet
+
+# design-check plugin cache
+.impeccable/
